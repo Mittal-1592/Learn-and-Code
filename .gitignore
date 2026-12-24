@@ -1,0 +1,18 @@
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+node_modules/
+
+
+# Environment variables
+.env
+
+# IDE
+.vscode/
+
+# Generated files
+*.pdf
+*.xlsx

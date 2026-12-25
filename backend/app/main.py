@@ -5,11 +5,16 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.app.config.database import connect_to_mongodb
+from backend.app.config.database_indexes import create_database_indexes
+from backend.app.routes.auth_routes import router as auth_router
+from backend.app.routes.user_routes import router as user_router
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     client, database = connect_to_mongodb()
+
+    create_database_indexes(database)
 
     app.state.mongodb_client = client
     app.state.database = database
@@ -23,6 +28,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
+app.include_router(auth_router)
+app.include_router(user_router)
 
 
 app.add_middleware(

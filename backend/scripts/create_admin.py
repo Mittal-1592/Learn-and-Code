@@ -1,4 +1,3 @@
-
 import os
 
 from backend.app.config.database import connect_to_mongodb

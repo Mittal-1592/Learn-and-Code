@@ -8,7 +8,8 @@ from backend.app.config.database import connect_to_mongodb
 from backend.app.config.database_indexes import create_database_indexes
 from backend.app.routes.auth_routes import router as auth_router
 from backend.app.routes.user_routes import router as user_router
-
+from backend.app.routes.product_routes import router as product_router
+from backend.app.routes.category_routes import router as category_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -30,6 +31,8 @@ async def lifespan(app: FastAPI):
 app = FastAPI(lifespan=lifespan)
 app.include_router(auth_router)
 app.include_router(user_router)
+app.include_router(product_router)
+app.include_router(category_router)
 
 
 app.add_middleware(

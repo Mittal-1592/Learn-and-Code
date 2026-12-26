@@ -42,14 +42,27 @@ class ProductService:
 
         return object_id
 
+    
     def _validate_supplier_id(self, supplier_id):
         if supplier_id is None:
             return None
 
         try:
-            return ObjectId(supplier_id)
+            supplier_object_id = ObjectId(supplier_id)
         except (InvalidId, TypeError):
             raise InvalidProductDataError("Invalid supplier ID.")
+
+        supplier = self.repository.get_active_supplier_by_id(
+            supplier_object_id
+        )
+
+        if not supplier:
+            raise InvalidProductDataError(
+                "Supplier not found or inactive."
+            )
+
+        return supplier_object_id
+
 
     def create_product(self, product_data: dict) -> str:
         product_data = product_data.copy()

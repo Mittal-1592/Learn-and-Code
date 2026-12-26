@@ -10,6 +10,7 @@ import {
 
 import Products from "./pages/Products";
 import Categories from "./pages/Categories";
+import Suppliers from "./pages/Suppliers";
 
 function App() {
   const [email, setEmail] = useState("");
@@ -35,7 +36,7 @@ function App() {
       try {
         const currentUser = await getCurrentUser();
         setUser(currentUser);
-      } catch (error) {
+      } catch {
         logoutUser();
       } finally {
         setCheckingAuth(false);
@@ -155,6 +156,19 @@ function App() {
               </button>
             )}
 
+            {user.role === "admin" && (
+              <button
+                onClick={() => setCurrentPage("suppliers")}
+                className={`px-4 py-2 rounded-lg ${
+                  currentPage === "suppliers"
+                    ? "bg-blue-600 text-white"
+                    : "bg-gray-100 text-gray-700"
+                }`}
+              >
+                Suppliers
+              </button>
+            )}
+
           </div>
         </nav>
 
@@ -202,6 +216,10 @@ function App() {
 
           {currentPage === "categories" && user.role === "admin" && (
             <Categories user={user} />
+          )}
+
+          {currentPage === "suppliers" && user.role === "admin" && (
+            <Suppliers user={user} />
           )}
 
         </main>

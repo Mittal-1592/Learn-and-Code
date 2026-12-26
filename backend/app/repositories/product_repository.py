@@ -13,6 +13,7 @@ class ProductRepository:
         self.client = client
         self.collection = database["products"]
         self.categories = database["categories"]
+        self.suppliers = database["suppliers"]
         self.stock_adjustments = database["stock_adjustments"]
 
     def create_product(self, product_data: dict) -> str:
@@ -135,7 +136,17 @@ class ProductRepository:
         return True
 
     def get_category_by_id(self, category_id: ObjectId):
-        return self.categories.find_one({"_id": category_id})
+        return self.categories.find_one({
+            "_id": category_id
+        })
+
+    def get_active_supplier_by_id(self, supplier_id: ObjectId):
+        suppliers = self.collection.database["suppliers"]
+
+        return suppliers.find_one({
+            "_id": supplier_id,
+            "is_active": True
+        })
 
     def get_category_by_name(self, name: str):
         normalized_name = name.strip().casefold()

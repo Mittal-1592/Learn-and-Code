@@ -259,3 +259,100 @@ def test_cashier_cannot_create_product(
     )
 
     assert response.status_code == 403
+
+
+def test_product_rejects_nonexistent_supplier(
+    client, admin_headers, category_id
+):
+    response = client.post(
+        "/api/products",
+        headers=admin_headers,
+        json={
+            "name": "Wireless Mouse",
+            "category_id": category_id,
+            "supplier_id": "507f1f77bcf86cd799439011",
+            "sku": "MOUSE-INVALID-SUP",
+            "cost_price": 300,
+            "selling_price": 500,
+            "quantity": 20,
+            "reorder_level": 5
+        }
+    )
+
+    assert response.status_code == 400
+
+
+def test_product_rejects_inactive_supplier(
+    client, admin_headers, category_id
+):
+    supplier_response = client.post(
+        "/api/suppliers",
+        headers=admin_headers,
+        json={
+            "name": "Inactive Supplier",
+            "phone": "9876543210"
+        }
+    )
+
+    assert supplier_response.status_code == 201
+
+    supplier_id = supplier_response.json()["id"]
+
+    deactivate_response = client.delete(
+        f"/api/suppliers/{supplier_id}",
+        headers=admin_headers
+    )
+
+    assert deactivate_response.status_code == 200
+
+    response = client.post(
+        "/api/products",
+        headers=admin_headers,
+        json={
+            "name": "Wireless Mouse",
+            "category_id": category_id,
+            "supplier_id": supplier_id,
+            "sku": "MOUSE-INACTIVE-SUP",
+            "cost_price": 300,
+            "selling_price": 500,
+            "quantity": 20,
+            "reorder_level": 5
+        }
+    )
+
+    assert response.status_code == 400
+
+def test_product_can_be_created_with_active_supplier(
+    client, admin_headers, category_id
+):
+    supplier_response = client.post(
+        "/api/suppliers",
+        headers=admin_headers,
+        json={
+            "name": "Active Supplier",
+            "phone": "9876543210"
+        }
+    )
+
+    assert supplier_response.status_code == 201
+
+    supplier_id = supplier_response.json()["id"]
+
+    response = client.post(
+        "/api/products",
+        headers=admin_headers,
+        json={
+            "name": "Wireless Keyboard",
+            "category_id": category_id,
+            "supplier_id": supplier_id,
+            "sku": "KEYBOARD-001",
+            "cost_price": 500,
+            "selling_price": 800,
+            "quantity": 15,
+            "reorder_level": 5
+        }
+    )
+
+    assert response.status_code == 201
+    assert response.json()["name"] == "Wireless Keyboard"
+    assert response.json()["supplier_id"] == supplier_id

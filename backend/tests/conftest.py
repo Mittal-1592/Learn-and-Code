@@ -25,6 +25,7 @@ def client(monkeypatch):
             "users",
             "products",
             "categories",
+            "suppliers",
             "stock_adjustments",
         ]:
             database[collection_name].delete_many({})
@@ -35,6 +36,7 @@ def client(monkeypatch):
             "users",
             "products",
             "categories",
+            "suppliers",
             "stock_adjustments",
         ]:
             database[collection_name].delete_many({})

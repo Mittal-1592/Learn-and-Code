@@ -37,4 +37,19 @@ def create_database_indexes(database):
         name="stock_adjustments_by_product"
     )
 
+    database.suppliers.create_index(
+        [("normalized_name", 1)],
+        unique=True,
+        name="unique_supplier_name"
+    )
+
+    database.suppliers.create_index(
+        [("normalized_email", 1)],
+        unique=True,
+        partialFilterExpression={
+            "normalized_email": {"$type": "string"}
+        },
+        name="unique_supplier_email"
+    )
+
     print("Database indexes created successfully!")

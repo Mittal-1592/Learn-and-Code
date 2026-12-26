@@ -31,8 +31,12 @@ function Categories({ user }) {
   }
 
   useEffect(() => {
+  const timer = setTimeout(() => {
     loadCategories();
-  }, []);
+  }, 0);
+
+  return () => clearTimeout(timer);
+}, []);
 
   function handleEdit(category) {
     setEditingId(category.id);

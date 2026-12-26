@@ -1,10 +1,13 @@
-import { useEffect, useState } from "react";
+
+import { useCallback, useEffect, useState } from "react";
 import productService from "../services/productService";
 import categoryService from "../services/categoryService";
+import supplierService from "../services/supplierService";
 
 const initialForm = {
   name: "",
   category_id: "",
+  supplier_id: "",
   sku: "",
   cost_price: "",
   selling_price: "",
@@ -15,6 +18,7 @@ const initialForm = {
 const initialEditForm = {
   name: "",
   category_id: "",
+  supplier_id: "",
   sku: "",
   cost_price: "",
   selling_price: "",
@@ -29,6 +33,7 @@ const initialStockForm = {
 function Products({ user }) {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
+  const [suppliers, setSuppliers] = useState([]);
 
   const [search, setSearch] = useState("");
   const [categoryId, setCategoryId] = useState("");
@@ -51,7 +56,7 @@ function Products({ user }) {
   const isAdmin = user?.role === "admin";
 
   // Load products from backend
-  const loadProducts = async () => {
+  const loadProducts = useCallback(async () => {
     try {
       setLoading(true);
       setError("");
@@ -69,7 +74,7 @@ function Products({ user }) {
     } finally {
       setLoading(false);
     }
-  };
+  }, [search, categoryId]);
 
   // Load categories from backend
   const loadCategories = async () => {
@@ -83,17 +88,44 @@ function Products({ user }) {
     }
   };
 
+  // Load suppliers from backend
+  const loadSuppliers = async () => {
+    try {
+      const data = await supplierService.getSuppliers();
+      setSuppliers(data);
+    } catch (err) {
+      setError(
+        err.response?.data?.detail || "Unable to load suppliers."
+      );
+    }
+  };
+
+  // Initial categories loading
   useEffect(() => {
-    loadCategories();
+    const timer = setTimeout(() => {
+      loadCategories();
+    }, 0);
+
+    return () => clearTimeout(timer);
   }, []);
 
+  // Initial suppliers loading
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      loadSuppliers();
+    }, 0);
+
+    return () => clearTimeout(timer);
+  }, []);
+
+  // Load products whenever search or category filter changes
   useEffect(() => {
     const timer = setTimeout(() => {
       loadProducts();
     }, 300);
 
     return () => clearTimeout(timer);
-  }, [search, categoryId]);
+  }, [loadProducts]);
 
   // Update Add Product form fields
   function handleFormChange(event) {
@@ -123,6 +155,7 @@ function Products({ user }) {
       const productData = {
         name: formData.name.trim(),
         category_id: formData.category_id,
+        supplier_id: formData.supplier_id || null,
         sku: formData.sku.trim(),
         cost_price: Number(formData.cost_price),
         selling_price: Number(formData.selling_price),
@@ -153,6 +186,7 @@ function Products({ user }) {
     setEditForm({
       name: product.name,
       category_id: product.category_id,
+      supplier_id: product.supplier_id || "",
       sku: product.sku,
       cost_price: String(product.cost_price),
       selling_price: String(product.selling_price),
@@ -193,6 +227,7 @@ function Products({ user }) {
       const productData = {
         name: editForm.name.trim(),
         category_id: editForm.category_id,
+        supplier_id: editForm.supplier_id || null,
         sku: editForm.sku.trim(),
         cost_price: Number(editForm.cost_price),
         selling_price: Number(editForm.selling_price),
@@ -280,6 +315,18 @@ function Products({ user }) {
     } finally {
       setSaving(false);
     }
+  }
+
+  // Find supplier name using supplier ID
+  function getSupplierName(supplierId) {
+    if (!supplierId) {
+      return "-";
+    }
+
+    return (
+      suppliers.find((supplier) => supplier.id === supplierId)?.name ||
+      "-"
+    );
   }
 
   return (
@@ -391,6 +438,27 @@ function Products({ user }) {
                   {categories.map((category) => (
                     <option key={category.id} value={category.id}>
                       {category.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1 block font-medium">
+                  Supplier (Optional)
+                </label>
+
+                <select
+                  name="supplier_id"
+                  value={formData.supplier_id}
+                  onChange={handleFormChange}
+                  className="w-full rounded-lg border p-3"
+                >
+                  <option value="">No Supplier</option>
+
+                  {suppliers.map((supplier) => (
+                    <option key={supplier.id} value={supplier.id}>
+                      {supplier.name}
                     </option>
                   ))}
                 </select>
@@ -566,6 +634,27 @@ function Products({ user }) {
                   {categories.map((category) => (
                     <option key={category.id} value={category.id}>
                       {category.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1 block font-medium">
+                  Supplier (Optional)
+                </label>
+
+                <select
+                  name="supplier_id"
+                  value={editForm.supplier_id}
+                  onChange={handleEditFormChange}
+                  className="w-full rounded-lg border p-3"
+                >
+                  <option value="">No Supplier</option>
+
+                  {suppliers.map((supplier) => (
+                    <option key={supplier.id} value={supplier.id}>
+                      {supplier.name}
                     </option>
                   ))}
                 </select>
@@ -773,6 +862,7 @@ function Products({ user }) {
                 <th className="p-3">Product</th>
                 <th className="p-3">SKU</th>
                 <th className="p-3">Category</th>
+                <th className="p-3">Supplier</th>
 
                 {isAdmin && (
                   <th className="p-3">Cost Price</th>
@@ -797,6 +887,9 @@ function Products({ user }) {
                   <td className="p-3">{product.name}</td>
                   <td className="p-3">{product.sku}</td>
                   <td className="p-3">{product.category_name}</td>
+                  <td className="p-3">
+                    {getSupplierName(product.supplier_id)}
+                  </td>
 
                   {isAdmin && (
                     <td className="p-3">
@@ -854,7 +947,7 @@ function Products({ user }) {
               {products.length === 0 && (
                 <tr>
                   <td
-                    colSpan={isAdmin ? 8 : 5}
+                    colSpan={isAdmin ? 9 : 6}
                     className="p-6 text-center text-gray-500"
                   >
                     No products found.

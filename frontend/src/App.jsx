@@ -13,6 +13,7 @@ import Categories from "./pages/Categories";
 import Suppliers from "./pages/Suppliers";
 import Billing from "./pages/Billing";
 import SalesHistory from "./pages/SalesHistory";
+import Dashboard from "./pages/Dashboard";
 
 function App() {
   const [email, setEmail] = useState("");
@@ -64,7 +65,7 @@ function App() {
     } catch (error) {
       setError(
         error.response?.data?.detail ||
-        "Unable to login. Please try again."
+          "Unable to login. Please try again."
       );
     } finally {
       setLoading(false);
@@ -173,48 +174,30 @@ function App() {
 
         <main className="mx-auto max-w-7xl">
           {currentPage === "dashboard" && (
-            <div className="p-6">
-              <div className="rounded-xl bg-white p-8 shadow">
-                <h2 className="mb-4 text-2xl font-bold">
-                  Welcome!
-                </h2>
-
-                <p className="mb-2">Email: {user.email}</p>
-                <p className="mb-4">Role: {user.role}</p>
-
-                {user.role === "admin" && (
-                  <p className="text-green-700">
-                    You are logged in as Admin.
-                  </p>
-                )}
-
-                {user.role === "cashier" && (
-                  <p className="text-blue-700">
-                    You are logged in as Cashier.
-                  </p>
-                )}
-
-                <p className="mt-6 text-gray-500">
-                  Use Billing to create sales, Sales History to view
-                  invoices, and Products to manage inventory.
-                </p>
-              </div>
-            </div>
+            <Dashboard />
           )}
 
-          {currentPage === "billing" && <Billing />}
-
-          {currentPage === "sales" && <SalesHistory />}
-
-          {currentPage === "products" && <Products user={user} />}
-
-          {currentPage === "categories" && user.role === "admin" && (
-            <Categories user={user} />
+          {currentPage === "billing" && (
+            <Billing />
           )}
 
-          {currentPage === "suppliers" && user.role === "admin" && (
-            <Suppliers user={user} />
+          {currentPage === "sales" && (
+            <SalesHistory />
           )}
+
+          {currentPage === "products" && (
+            <Products user={user} />
+          )}
+
+          {currentPage === "categories" &&
+            user.role === "admin" && (
+              <Categories user={user} />
+            )}
+
+          {currentPage === "suppliers" &&
+            user.role === "admin" && (
+              <Suppliers user={user} />
+            )}
         </main>
       </div>
     );

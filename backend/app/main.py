@@ -12,6 +12,7 @@ from backend.app.routes.product_routes import router as product_router
 from backend.app.routes.category_routes import router as category_router
 from backend.app.routes.supplier_routes import router as supplier_router
 from backend.app.routes.sale_routes import router as sale_router
+from backend.app.routes.dashboard_routes import router as dashboard_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -37,6 +38,7 @@ app.include_router(product_router)
 app.include_router(category_router)
 app.include_router(supplier_router)
 app.include_router(sale_router)
+app.include_router(dashboard_router)
 
 app.add_middleware(
     CORSMiddleware,

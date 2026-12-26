@@ -269,3 +269,93 @@ def test_invalid_supplier_id_is_rejected(
     )
 
     assert response.status_code == 400
+
+
+@pytest.mark.parametrize(
+    "phone",
+    [
+        "987654321",
+        "98765432101",
+        "5876543210",
+        "98765abc10",
+        "abcdefghij",
+    ],
+)
+def test_supplier_rejects_invalid_phone(
+    client, admin_headers, supplier_payload, phone
+):
+    payload = supplier_payload.copy()
+    payload["phone"] = phone
+
+    response = client.post(
+        "/api/suppliers",
+        headers=admin_headers,
+        json=payload
+    )
+
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize(
+    "email",
+    [
+        "testgmail.com",
+        "test@",
+        "test@gmail",
+        "@gmail.com",
+        "test gmail@gmail.com",
+    ],
+)
+def test_supplier_rejects_invalid_email(
+    client, admin_headers, supplier_payload, email
+):
+    payload = supplier_payload.copy()
+    payload["email"] = email
+
+    response = client.post(
+        "/api/suppliers",
+        headers=admin_headers,
+        json=payload
+    )
+
+    assert response.status_code == 422
+
+
+def test_supplier_rejects_invalid_phone_on_update(
+    client, admin_headers, supplier_payload
+):
+    created = client.post(
+        "/api/suppliers",
+        headers=admin_headers,
+        json=supplier_payload
+    )
+
+    supplier_id = created.json()["id"]
+
+    response = client.patch(
+        f"/api/suppliers/{supplier_id}",
+        headers=admin_headers,
+        json={"phone": "98765432101"}
+    )
+
+    assert response.status_code == 422
+
+
+def test_supplier_rejects_invalid_email_on_update(
+    client, admin_headers, supplier_payload
+):
+    created = client.post(
+        "/api/suppliers",
+        headers=admin_headers,
+        json=supplier_payload
+    )
+
+    supplier_id = created.json()["id"]
+
+    response = client.patch(
+        f"/api/suppliers/{supplier_id}",
+        headers=admin_headers,
+        json={"email": "invalid-email"}
+    )
+
+    assert response.status_code == 422

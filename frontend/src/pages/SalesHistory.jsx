@@ -1,6 +1,6 @@
-
 import { Fragment, useCallback, useEffect, useState } from "react";
 import saleService from "../services/saleService";
+import Invoice from "../components/Invoice";
 
 function SalesHistory() {
   const [sales, setSales] = useState([]);
@@ -26,7 +26,7 @@ function SalesHistory() {
 
   useEffect(() => {
     const timer = setTimeout(() => {
-        loadSales();
+      loadSales();
     }, 0);
 
     return () => clearTimeout(timer);
@@ -92,7 +92,7 @@ function SalesHistory() {
             <tbody>
               {sales.map((sale) => (
                 <Fragment key={sale.id}>
-                  <tr key={sale.id} className="border-t hover:bg-gray-50">
+                  <tr className="border-t hover:bg-gray-50">
                     <td className="p-4 font-medium">
                       {sale.invoice_number}
                     </td>
@@ -130,11 +130,11 @@ function SalesHistory() {
                   </tr>
 
                   {expandedSale === sale.id && (
-                    <tr key={`${sale.id}-details`} className="bg-gray-50">
+                    <tr className="bg-gray-50">
                       <td colSpan="6" className="p-4">
-                        <div className="mb-3 flex flex-wrap justify-between gap-2">
-                          <p className="font-semibold">
-                            Invoice: {sale.invoice_number}
+                        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                          <p className="font-semibold text-gray-700">
+                            Invoice Details
                           </p>
 
                           <p className="text-sm text-gray-600">
@@ -142,49 +142,7 @@ function SalesHistory() {
                           </p>
                         </div>
 
-                        <div className="overflow-x-auto">
-                          <table className="w-full text-left text-sm">
-                            <thead>
-                              <tr className="border-b text-gray-500">
-                                <th className="p-2">Product</th>
-                                <th className="p-2">SKU</th>
-                                <th className="p-2">Price</th>
-                                <th className="p-2">Quantity</th>
-                                <th className="p-2">Line Total</th>
-                              </tr>
-                            </thead>
-
-                            <tbody>
-                              {sale.items.map((item, index) => (
-                                <tr
-                                  key={`${item.product_id}-${index}`}
-                                  className="border-b"
-                                >
-                                  <td className="p-2">
-                                    {item.product_name}
-                                  </td>
-                                  <td className="p-2">{item.sku}</td>
-                                  <td className="p-2">
-                                    {formatCurrency(item.selling_price)}
-                                  </td>
-                                  <td className="p-2">{item.quantity}</td>
-                                  <td className="p-2">
-                                    {formatCurrency(item.line_total)}
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-
-                        <div className="mt-3 text-right">
-                          <p className="text-sm text-gray-600">
-                            Subtotal: {formatCurrency(sale.subtotal)}
-                          </p>
-                          <p className="text-lg font-bold">
-                            Total: {formatCurrency(sale.total)}
-                          </p>
-                        </div>
+                        <Invoice sale={sale} />
                       </td>
                     </tr>
                   )}

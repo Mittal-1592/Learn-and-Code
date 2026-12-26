@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import supplierService from "../services/supplierService";
 
@@ -42,11 +41,11 @@ function Suppliers({ user }) {
 
   useEffect(() => {
     const timer = setTimeout(() => {
-        loadSuppliers();
+      loadSuppliers();
     }, 0);
 
     return () => clearTimeout(timer);
-}, []);
+  }, []);
 
   function handleFormChange(event) {
     const { name, value } = event.target;
@@ -55,11 +54,16 @@ function Suppliers({ user }) {
       ...previous,
       [name]: value,
     }));
+
+    // Clear previous messages when the user edits the form.
+    setError("");
+    setSuccess("");
   }
 
   function resetForm() {
     setFormData(initialForm);
     setEditingId(null);
+    setError("");
   }
 
   function handleEdit(supplier) {
@@ -80,6 +84,10 @@ function Suppliers({ user }) {
   async function handleSubmit(event) {
     event.preventDefault();
 
+    if (saving) {
+      return;
+    }
+
     setError("");
     setSuccess("");
 
@@ -91,16 +99,26 @@ function Suppliers({ user }) {
       address: formData.address.trim() || null,
     };
 
+    // Validate supplier name.
     if (supplierData.name.length < 2) {
       setError("Supplier name must contain at least 2 characters.");
       return;
     }
 
+    // Validate Indian mobile number.
+    if (!/^[6-9][0-9]{9}$/.test(supplierData.phone)) {
+      setError(
+        "Enter a valid 10-digit Indian mobile number starting with 6, 7, 8, or 9."
+      );
+      return;
+    }
+
+    // Validate email before sending the API request.
     if (
-      supplierData.phone.length < 10 ||
-      supplierData.phone.length > 15
+      supplierData.email &&
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(supplierData.email)
     ) {
-      setError("Phone number must contain 10 to 15 characters.");
+      setError("Please enter a valid email address.");
       return;
     }
 
@@ -123,9 +141,29 @@ function Suppliers({ user }) {
       resetForm();
       await loadSuppliers();
     } catch (err) {
-      setError(
-        err.response?.data?.detail || "Unable to save supplier."
-      );
+      const detail = err.response?.data?.detail;
+
+      if (Array.isArray(detail)) {
+        const errorMessages = detail.map((item) => {
+          const field = item.loc?.[item.loc.length - 1];
+
+          if (field === "email") {
+            return "Please enter a valid email address.";
+          }
+
+          if (field === "phone") {
+            return "Please enter a valid 10-digit Indian mobile number.";
+          }
+
+          return item.msg || "Invalid input.";
+        });
+
+        setError(errorMessages.join(", "));
+      } else {
+        setError(
+          detail || "Unable to save supplier. Please try again."
+        );
+      }
     } finally {
       setSaving(false);
     }
@@ -156,7 +194,7 @@ function Suppliers({ user }) {
     } catch (err) {
       setError(
         err.response?.data?.detail ||
-        "Unable to deactivate supplier."
+          "Unable to deactivate supplier."
       );
     }
   }
@@ -173,7 +211,6 @@ function Suppliers({ user }) {
 
   return (
     <div className="p-6">
-
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-gray-800">
           Supplier Management
@@ -185,27 +222,30 @@ function Suppliers({ user }) {
       </div>
 
       {error && (
-        <p className="mb-4 rounded bg-red-100 p-3 text-red-700">
+        <p
+          role="alert"
+          className="mb-4 rounded bg-red-100 p-3 text-red-700"
+        >
           {error}
         </p>
       )}
 
       {success && (
-        <p className="mb-4 rounded bg-green-100 p-3 text-green-700">
+        <p
+          role="status"
+          className="mb-4 rounded bg-green-100 p-3 text-green-700"
+        >
           {success}
         </p>
       )}
 
       <div className="mb-6 rounded-lg border bg-white p-6 shadow-sm">
-
         <h2 className="mb-5 text-xl font-semibold">
           {editingId ? "Edit Supplier" : "Add New Supplier"}
         </h2>
 
-        <form onSubmit={handleSubmit}>
-
+        <form onSubmit={handleSubmit} noValidate>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-
             <div>
               <label className="mb-1 block font-medium">
                 Supplier Name *
@@ -251,9 +291,10 @@ function Suppliers({ user }) {
                 value={formData.phone}
                 onChange={handleFormChange}
                 minLength={10}
-                maxLength={15}
+                maxLength={10}
+                inputMode="numeric"
                 required
-                placeholder="Enter phone number"
+                placeholder="Enter 10-digit mobile number"
                 className="w-full rounded-lg border p-3"
               />
             </div>
@@ -288,15 +329,13 @@ function Suppliers({ user }) {
                 className="w-full rounded-lg border p-3"
               />
             </div>
-
           </div>
 
           <div className="mt-5 flex flex-wrap gap-3">
-
             <button
               type="submit"
               disabled={saving}
-              className="rounded-lg bg-blue-600 px-5 py-2 text-white hover:bg-blue-700 disabled:opacity-50"
+              className="rounded-lg bg-blue-600 px-5 py-2 text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {saving
                 ? "Saving..."
@@ -309,19 +348,17 @@ function Suppliers({ user }) {
               <button
                 type="button"
                 onClick={resetForm}
-                className="rounded-lg bg-gray-200 px-5 py-2 text-gray-700"
+                disabled={saving}
+                className="rounded-lg bg-gray-200 px-5 py-2 text-gray-700 disabled:opacity-50"
               >
                 Cancel Edit
               </button>
             )}
-
           </div>
-
         </form>
       </div>
 
       <div className="rounded-lg border bg-white p-6 shadow-sm">
-
         <h2 className="mb-5 text-xl font-semibold">
           Suppliers ({suppliers.length})
         </h2>
@@ -334,9 +371,7 @@ function Suppliers({ user }) {
           </p>
         ) : (
           <div className="overflow-x-auto">
-
             <table className="w-full border-collapse text-left">
-
               <thead>
                 <tr className="border-b bg-gray-50">
                   <th className="p-3">Name</th>
@@ -376,8 +411,8 @@ function Suppliers({ user }) {
 
                     <td className="p-3">
                       <div className="flex gap-2">
-
                         <button
+                          type="button"
                           onClick={() => handleEdit(supplier)}
                           className="rounded bg-blue-100 px-3 py-1 text-blue-700 hover:bg-blue-200"
                         >
@@ -385,25 +420,21 @@ function Suppliers({ user }) {
                         </button>
 
                         <button
+                          type="button"
                           onClick={() => handleDeactivate(supplier)}
                           className="rounded bg-red-100 px-3 py-1 text-red-700 hover:bg-red-200"
                         >
                           Deactivate
                         </button>
-
                       </div>
                     </td>
                   </tr>
                 ))}
               </tbody>
-
             </table>
-
           </div>
         )}
-
       </div>
-
     </div>
   );
 }

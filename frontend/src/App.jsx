@@ -11,6 +11,8 @@ import {
 import Products from "./pages/Products";
 import Categories from "./pages/Categories";
 import Suppliers from "./pages/Suppliers";
+import Billing from "./pages/Billing";
+import SalesHistory from "./pages/SalesHistory";
 
 function App() {
   const [email, setEmail] = useState("");
@@ -23,7 +25,6 @@ function App() {
 
   const [currentPage, setCurrentPage] = useState("dashboard");
 
-  // Restore existing login session
   useEffect(() => {
     async function checkLogin() {
       const token = restoreAuthToken();
@@ -46,7 +47,6 @@ function App() {
     checkLogin();
   }, []);
 
-  // Login
   async function handleLogin(event) {
     event.preventDefault();
 
@@ -71,7 +71,6 @@ function App() {
     }
   }
 
-  // Logout
   function handleLogout() {
     logoutUser();
 
@@ -82,22 +81,27 @@ function App() {
     setCurrentPage("dashboard");
   }
 
+  function navigationClass(page) {
+    return `rounded-lg px-4 py-2 ${
+      currentPage === page
+        ? "bg-blue-600 text-white"
+        : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+    }`;
+  }
+
   if (checkingAuth) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
+      <div className="flex min-h-screen items-center justify-center">
         Checking login session...
       </div>
     );
   }
 
-  // Dashboard after login
   if (user) {
     return (
       <div className="min-h-screen bg-gray-100">
-
         <header className="bg-white shadow">
-          <div className="max-w-7xl mx-auto px-6 py-4 flex flex-wrap justify-between items-center gap-4">
-
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-6 py-4">
             <h1 className="text-xl font-bold text-gray-800">
               Inventory and Billing System
             </h1>
@@ -109,86 +113,74 @@ function App() {
 
               <button
                 onClick={handleLogout}
-                className="bg-red-600 text-white px-4 py-2 rounded-lg hover:bg-red-700"
+                className="rounded-lg bg-red-600 px-4 py-2 text-white hover:bg-red-700"
               >
                 Logout
               </button>
             </div>
-
           </div>
         </header>
 
-        <nav className="bg-white border-b">
-          <div className="max-w-7xl mx-auto px-6 py-3 flex gap-3">
-
+        <nav className="border-b bg-white">
+          <div className="mx-auto flex max-w-7xl flex-wrap gap-3 px-6 py-3">
             <button
               onClick={() => setCurrentPage("dashboard")}
-              className={`px-4 py-2 rounded-lg ${
-                currentPage === "dashboard"
-                  ? "bg-blue-600 text-white"
-                  : "bg-gray-100 text-gray-700"
-              }`}
+              className={navigationClass("dashboard")}
             >
               Dashboard
             </button>
 
             <button
+              onClick={() => setCurrentPage("billing")}
+              className={navigationClass("billing")}
+            >
+              Billing
+            </button>
+
+            <button
+              onClick={() => setCurrentPage("sales")}
+              className={navigationClass("sales")}
+            >
+              Sales History
+            </button>
+
+            <button
               onClick={() => setCurrentPage("products")}
-              className={`px-4 py-2 rounded-lg ${
-                currentPage === "products"
-                  ? "bg-blue-600 text-white"
-                  : "bg-gray-100 text-gray-700"
-              }`}
+              className={navigationClass("products")}
             >
               Products
             </button>
 
             {user.role === "admin" && (
-              <button
-                onClick={() => setCurrentPage("categories")}
-                className={`px-4 py-2 rounded-lg ${
-                  currentPage === "categories"
-                    ? "bg-blue-600 text-white"
-                    : "bg-gray-100 text-gray-700"
-                }`}
-              >
-                Categories
-              </button>
-            )}
+              <>
+                <button
+                  onClick={() => setCurrentPage("categories")}
+                  className={navigationClass("categories")}
+                >
+                  Categories
+                </button>
 
-            {user.role === "admin" && (
-              <button
-                onClick={() => setCurrentPage("suppliers")}
-                className={`px-4 py-2 rounded-lg ${
-                  currentPage === "suppliers"
-                    ? "bg-blue-600 text-white"
-                    : "bg-gray-100 text-gray-700"
-                }`}
-              >
-                Suppliers
-              </button>
+                <button
+                  onClick={() => setCurrentPage("suppliers")}
+                  className={navigationClass("suppliers")}
+                >
+                  Suppliers
+                </button>
+              </>
             )}
-
           </div>
         </nav>
 
-        <main className="max-w-7xl mx-auto">
-
+        <main className="mx-auto max-w-7xl">
           {currentPage === "dashboard" && (
             <div className="p-6">
-              <div className="bg-white rounded-xl shadow p-8">
-
-                <h2 className="text-2xl font-bold mb-4">
+              <div className="rounded-xl bg-white p-8 shadow">
+                <h2 className="mb-4 text-2xl font-bold">
                   Welcome!
                 </h2>
 
-                <p className="mb-2">
-                  Email: {user.email}
-                </p>
-
-                <p className="mb-4">
-                  Role: {user.role}
-                </p>
+                <p className="mb-2">Email: {user.email}</p>
+                <p className="mb-4">Role: {user.role}</p>
 
                 {user.role === "admin" && (
                   <p className="text-green-700">
@@ -203,16 +195,18 @@ function App() {
                 )}
 
                 <p className="mt-6 text-gray-500">
-                  Use the Products tab to view and manage shop inventory.
+                  Use Billing to create sales, Sales History to view
+                  invoices, and Products to manage inventory.
                 </p>
-
               </div>
             </div>
           )}
 
-          {currentPage === "products" && (
-            <Products user={user} />
-          )}
+          {currentPage === "billing" && <Billing />}
+
+          {currentPage === "sales" && <SalesHistory />}
+
+          {currentPage === "products" && <Products user={user} />}
 
           {currentPage === "categories" && user.role === "admin" && (
             <Categories user={user} />
@@ -221,30 +215,25 @@ function App() {
           {currentPage === "suppliers" && user.role === "admin" && (
             <Suppliers user={user} />
           )}
-
         </main>
-
       </div>
     );
   }
 
-  // Login form
   return (
-    <div className="min-h-screen bg-gray-100 flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-white rounded-xl shadow-lg p-8">
-
-        <h1 className="text-2xl font-bold text-center mb-2">
+    <div className="flex min-h-screen items-center justify-center bg-gray-100 p-4">
+      <div className="w-full max-w-md rounded-xl bg-white p-8 shadow-lg">
+        <h1 className="mb-2 text-center text-2xl font-bold">
           Inventory and Billing System
         </h1>
 
-        <p className="text-gray-500 text-center mb-8">
+        <p className="mb-8 text-center text-gray-500">
           Login to continue
         </p>
 
         <form onSubmit={handleLogin}>
-
           <div className="mb-5">
-            <label className="block mb-2 font-medium">
+            <label className="mb-2 block font-medium">
               Email
             </label>
 
@@ -254,12 +243,12 @@ function App() {
               onChange={(event) => setEmail(event.target.value)}
               placeholder="Enter your email"
               required
-              className="w-full border border-gray-300 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full rounded-lg border border-gray-300 px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
 
           <div className="mb-5">
-            <label className="block mb-2 font-medium">
+            <label className="mb-2 block font-medium">
               Password
             </label>
 
@@ -269,12 +258,12 @@ function App() {
               onChange={(event) => setPassword(event.target.value)}
               placeholder="Enter your password"
               required
-              className="w-full border border-gray-300 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full rounded-lg border border-gray-300 px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
 
           {error && (
-            <p className="text-red-600 text-sm mb-4">
+            <p className="mb-4 text-sm text-red-600">
               {error}
             </p>
           )}
@@ -282,13 +271,11 @@ function App() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full bg-blue-600 text-white py-2 rounded-lg hover:bg-blue-700 disabled:opacity-50"
+            className="w-full rounded-lg bg-blue-600 py-2 text-white hover:bg-blue-700 disabled:opacity-50"
           >
             {loading ? "Logging in..." : "Login"}
           </button>
-
         </form>
-
       </div>
     </div>
   );

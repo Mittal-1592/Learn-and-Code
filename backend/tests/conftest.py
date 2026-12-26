@@ -1,3 +1,4 @@
+
 import os
 import pytest
 from fastapi.testclient import TestClient
@@ -27,6 +28,8 @@ def client(monkeypatch):
             "categories",
             "suppliers",
             "stock_adjustments",
+            "sales",
+            "counters",
         ]:
             database[collection_name].delete_many({})
 
@@ -38,5 +41,7 @@ def client(monkeypatch):
             "categories",
             "suppliers",
             "stock_adjustments",
+            "sales",
+            "counters",
         ]:
             database[collection_name].delete_many({})

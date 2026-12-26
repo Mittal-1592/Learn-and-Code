@@ -52,4 +52,20 @@ def create_database_indexes(database):
         name="unique_supplier_email"
     )
 
+    database.sales.create_index(
+        [("invoice_number", 1)],
+        unique=True,
+        name="unique_invoice_number"
+    )
+
+    database.sales.create_index(
+        [("created_at", -1)],
+        name="sales_by_date"
+    )
+
+    database.sales.create_index(
+        [("cashier_id", 1), ("created_at", -1)],
+        name="sales_by_cashier"
+    )
+
     print("Database indexes created successfully!")

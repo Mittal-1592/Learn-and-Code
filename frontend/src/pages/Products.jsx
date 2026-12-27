@@ -1,5 +1,6 @@
 
 import { useCallback, useEffect, useState } from "react";
+import ExcelJS from "exceljs";
 import productService from "../services/productService";
 import categoryService from "../services/categoryService";
 import supplierService from "../services/supplierService";
@@ -40,6 +41,7 @@ function Products({ user }) {
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -329,6 +331,152 @@ function Products({ user }) {
     );
   }
 
+  // Export current inventory to Excel
+  async function handleExportExcel() {
+    try {
+      setExporting(true);
+      setError("");
+
+      if (products.length === 0) {
+        setError("No products available to export.");
+        return;
+      }
+
+      const workbook = new ExcelJS.Workbook();
+
+      workbook.creator = "Inventory and Billing System";
+      workbook.created = new Date();
+
+      const worksheet = workbook.addWorksheet("Inventory");
+
+      const columns = [
+        { header: "Product Name", key: "name", width: 28 },
+        { header: "SKU", key: "sku", width: 18 },
+        { header: "Category", key: "category", width: 22 },
+      ];
+
+      // Admin-only columns
+      if (isAdmin) {
+        columns.push(
+          { header: "Supplier", key: "supplier", width: 24 },
+          { header: "Cost Price (INR)", key: "costPrice", width: 18 }
+        );
+      }
+
+      columns.push(
+        { header: "Selling Price (INR)", key: "sellingPrice", width: 20 },
+        { header: "Quantity", key: "quantity", width: 14 }
+      );
+
+      if (isAdmin) {
+        columns.push(
+          { header: "Reorder Level", key: "reorderLevel", width: 16 },
+          { header: "Stock Status", key: "stockStatus", width: 18 }
+        );
+      }
+
+      worksheet.columns = columns;
+
+      // Add product data
+      products.forEach((product) => {
+        const row = {
+          name: product.name,
+          sku: product.sku,
+          category: product.category_name,
+          sellingPrice: product.selling_price,
+          quantity: product.quantity,
+        };
+
+        if (isAdmin) {
+          row.supplier = getSupplierName(product.supplier_id);
+          row.costPrice = product.cost_price;
+          row.reorderLevel = product.reorder_level;
+          row.stockStatus =
+            product.quantity <= product.reorder_level
+              ? "Low Stock"
+              : "In Stock";
+        }
+
+        worksheet.addRow(row);
+      });
+
+      // Style the header row
+      const headerRow = worksheet.getRow(1);
+
+      headerRow.height = 24;
+
+      headerRow.eachCell((cell) => {
+        cell.fill = {
+          type: "pattern",
+          pattern: "solid",
+          fgColor: { argb: "FF2563EB" },
+        };
+
+        cell.font = {
+          bold: true,
+          color: { argb: "FFFFFFFF" },
+        };
+
+        cell.alignment = {
+          vertical: "middle",
+          horizontal: "center",
+        };
+      });
+
+      // Freeze the header row
+      worksheet.views = [{ state: "frozen", ySplit: 1 }];
+
+      // Enable column filters
+      worksheet.autoFilter = {
+        from: { row: 1, column: 1 },
+        to: {
+          row: 1,
+          column: columns.length,
+        },
+      };
+
+      // Format currency columns
+      worksheet.getColumn("sellingPrice").numFmt = '"₹"#,##0.00';
+
+      if (isAdmin) {
+        worksheet.getColumn("costPrice").numFmt = '"₹"#,##0.00';
+      }
+
+      // Align data rows
+      worksheet.eachRow((row, rowNumber) => {
+        if (rowNumber > 1) {
+          row.alignment = {
+            vertical: "middle",
+          };
+        }
+      });
+
+      // Generate Excel file
+      const buffer = await workbook.xlsx.writeBuffer();
+
+      const blob = new Blob([buffer], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      });
+
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+
+      link.href = url;
+      link.download = "Inventory_Report.xlsx";
+
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error("Inventory Excel export failed:", err);
+      setError("Unable to export inventory report. Please try again.");
+    } finally {
+      setExporting(false);
+    }
+  }
+
   return (
     <div className="p-6">
 
@@ -344,20 +492,30 @@ function Products({ user }) {
           </p>
         </div>
 
-        {isAdmin && (
+        <div className="flex flex-wrap items-center gap-3">
           <button
-            onClick={() => {
-              setShowForm(!showForm);
-              setEditingProduct(null);
-              setStockProduct(null);
-              setError("");
-              setSuccess("");
-            }}
-            className="rounded-lg bg-blue-600 px-4 py-2 text-white hover:bg-blue-700"
+            onClick={handleExportExcel}
+            disabled={exporting || loading}
+            className="rounded-lg bg-green-600 px-4 py-2 text-white hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {showForm ? "Cancel" : "+ Add Product"}
+            {exporting ? "Exporting..." : "Export Excel"}
           </button>
-        )}
+
+          {isAdmin && (
+            <button
+              onClick={() => {
+                setShowForm(!showForm);
+                setEditingProduct(null);
+                setStockProduct(null);
+                setError("");
+                setSuccess("");
+              }}
+              className="rounded-lg bg-blue-600 px-4 py-2 text-white hover:bg-blue-700"
+            >
+              {showForm ? "Cancel" : "+ Add Product"}
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Success message */}

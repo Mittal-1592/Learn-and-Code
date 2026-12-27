@@ -1,6 +1,5 @@
 
 from datetime import datetime
-from bson import ObjectId
 from pymongo.database import Database
 
 
@@ -78,6 +77,50 @@ class DashboardRepository:
             "low_stock_products": low_stock_products,
             "out_of_stock_products": out_of_stock_products
         }
+
+    def get_inventory_alerts(self, limit: int = 10) -> list:
+
+        products = list(
+            self.products.find(
+                {
+                    "is_active": True,
+                    "$expr": {
+                        "$lte": ["$quantity", "$reorder_level"]
+                    }
+                },
+                {
+                    "name": 1,
+                    "sku": 1,
+                    "quantity": 1,
+                    "reorder_level": 1
+                }
+            )
+            .sort([
+                ("quantity", 1),
+                ("name", 1)
+            ])
+            .limit(limit)
+        )
+
+        alerts = []
+
+        for product in products:
+            quantity = product["quantity"]
+
+            alerts.append({
+                "product_id": str(product["_id"]),
+                "product_name": product["name"],
+                "sku": product["sku"],
+                "quantity": quantity,
+                "reorder_level": product["reorder_level"],
+                "status": (
+                    "out_of_stock"
+                    if quantity == 0
+                    else "low_stock"
+                )
+            })
+
+        return alerts
 
     def get_top_products(self, limit: int = 5) -> list:
 

@@ -89,6 +89,9 @@ class DashboardService:
                 "this_week": weekly_sales["total_sales"],
                 "this_month": monthly_sales["total_sales"]
             },
+            "inventory_alerts": (
+                self.repository.get_inventory_alerts()
+            ),
             "top_products": self.repository.get_top_products(),
             "recent_sales": self.repository.get_recent_sales()
         }

@@ -7,7 +7,8 @@ def create_test_product(
     database,
     name,
     quantity,
-    reorder_level
+    reorder_level,
+    is_active=True
 ):
     category_id = ObjectId()
     category_name = f"{name} Category"
@@ -28,7 +29,7 @@ def create_test_product(
         "selling_price": 200,
         "quantity": quantity,
         "reorder_level": reorder_level,
-        "is_active": True
+        "is_active": is_active
     }
 
     result = database.products.insert_one(product)
@@ -77,6 +78,7 @@ def test_admin_can_access_dashboard(
     assert response.status_code == 200
     assert "summary" in response.json()
     assert "sales" in response.json()
+    assert "inventory_alerts" in response.json()
 
 
 def test_cashier_can_access_dashboard(
@@ -89,6 +91,7 @@ def test_cashier_can_access_dashboard(
     )
 
     assert response.status_code == 200
+    assert "inventory_alerts" in response.json()
 
 
 def test_dashboard_requires_authentication(client):
@@ -124,13 +127,13 @@ def test_dashboard_summary_counts_active_products(
         reorder_level=5
     )
 
-    database.products.insert_one({
-        "name": "Inactive Product",
-        "sku": "INACTIVE-001",
-        "quantity": 0,
-        "reorder_level": 5,
-        "is_active": False
-    })
+    create_test_product(
+        database,
+        "Inactive Product",
+        quantity=0,
+        reorder_level=5,
+        is_active=False
+    )
 
     response = client.get(
         "/api/dashboard/overview",
@@ -144,6 +147,74 @@ def test_dashboard_summary_counts_active_products(
     assert summary["total_products"] == 3
     assert summary["low_stock_products"] == 2
     assert summary["out_of_stock_products"] == 1
+
+
+def test_dashboard_returns_inventory_alerts(
+    client,
+    admin_headers
+):
+    database = client.app.state.database
+
+    create_test_product(
+        database,
+        "Normal Product",
+        quantity=20,
+        reorder_level=5
+    )
+
+    create_test_product(
+        database,
+        "Low Stock Product",
+        quantity=3,
+        reorder_level=5
+    )
+
+    create_test_product(
+        database,
+        "Out Of Stock Product",
+        quantity=0,
+        reorder_level=5
+    )
+
+    create_test_product(
+        database,
+        "Inactive Low Stock Product",
+        quantity=1,
+        reorder_level=5,
+        is_active=False
+    )
+
+    response = client.get(
+        "/api/dashboard/overview",
+        headers=admin_headers
+    )
+
+    assert response.status_code == 200
+
+    alerts = response.json()["inventory_alerts"]
+
+    assert len(alerts) == 2
+
+    out_of_stock = next(
+        alert for alert in alerts
+        if alert["product_name"] == "Out Of Stock Product"
+    )
+
+    low_stock = next(
+        alert for alert in alerts
+        if alert["product_name"] == "Low Stock Product"
+    )
+
+    assert out_of_stock["quantity"] == 0
+    assert out_of_stock["reorder_level"] == 5
+    assert out_of_stock["status"] == "out_of_stock"
+
+    assert low_stock["quantity"] == 3
+    assert low_stock["reorder_level"] == 5
+    assert low_stock["status"] == "low_stock"
+
+    assert "cost_price" not in low_stock
+    assert "supplier_id" not in low_stock
 
 
 def test_dashboard_calculates_sales_and_top_products(

@@ -10,6 +10,7 @@ import {
   TrendingUp,
   CreditCard,
   User,
+  CheckCircle,
 } from "lucide-react";
 
 import dashboardService from "../services/dashboardService";
@@ -51,6 +52,104 @@ function StatCard({ title, value, icon: Icon, color }) {
         </div>
       </div>
     </div>
+  );
+}
+
+function InventoryAlerts({ alerts }) {
+  return (
+    <section className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <AlertTriangle size={20} className="text-yellow-600" />
+
+          <h3 className="text-lg font-semibold text-gray-800">
+            Inventory Alerts
+          </h3>
+        </div>
+
+        <span className="text-sm text-gray-500">
+          {alerts.length} alert{alerts.length !== 1 ? "s" : ""}
+        </span>
+      </div>
+
+      {alerts.length === 0 ? (
+        <div className="flex flex-col items-center justify-center py-8 text-center">
+          <CheckCircle size={36} className="mb-3 text-green-600" />
+
+          <p className="font-medium text-gray-800">
+            All products are sufficiently stocked.
+          </p>
+
+          <p className="mt-1 text-sm text-gray-500">
+            No low-stock or out-of-stock products found.
+          </p>
+        </div>
+      ) : (
+        <>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead>
+                <tr className="border-b text-gray-500">
+                  <th className="pb-3 pr-4">Product</th>
+                  <th className="pb-3 pr-4">SKU</th>
+                  <th className="pb-3 pr-4">Available Stock</th>
+                  <th className="pb-3 pr-4">Reorder Level</th>
+                  <th className="pb-3">Status</th>
+                </tr>
+              </thead>
+
+              <tbody>
+                {alerts.map((alert) => {
+                  const isOutOfStock =
+                    alert.status === "out_of_stock";
+
+                  return (
+                    <tr
+                      key={alert.product_id}
+                      className="border-b last:border-0"
+                    >
+                      <td className="py-4 pr-4 font-medium text-gray-800">
+                        {alert.product_name}
+                      </td>
+
+                      <td className="py-4 pr-4 text-gray-600">
+                        {alert.sku}
+                      </td>
+
+                      <td className="py-4 pr-4 font-medium text-gray-800">
+                        {alert.quantity}
+                      </td>
+
+                      <td className="py-4 pr-4 text-gray-600">
+                        {alert.reorder_level}
+                      </td>
+
+                      <td className="py-4">
+                        {isOutOfStock ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-3 py-1 text-xs font-medium text-red-700">
+                            <PackageX size={14} />
+                            Out of Stock
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-yellow-100 px-3 py-1 text-xs font-medium text-yellow-700">
+                            <AlertTriangle size={14} />
+                            Low Stock
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          <p className="mt-4 text-xs text-gray-500">
+            Showing up to 10 products requiring stock attention.
+          </p>
+        </>
+      )}
+    </section>
   );
 }
 
@@ -125,6 +224,7 @@ function Dashboard() {
   const sales = data?.sales || {};
   const topProducts = data?.top_products || [];
   const recentSales = data?.recent_sales || [];
+  const inventoryAlerts = data?.inventory_alerts || [];
 
   const salesPeriods = [
     { label: "Today", value: sales.today || 0 },
@@ -144,6 +244,7 @@ function Dashboard() {
           <h2 className="text-2xl font-bold text-gray-800">
             Dashboard Overview
           </h2>
+
           <p className="mt-1 text-sm text-gray-500">
             Overview of your shop's sales and inventory.
           </p>
@@ -195,9 +296,12 @@ function Dashboard() {
         />
       </div>
 
+      <InventoryAlerts alerts={inventoryAlerts} />
+
       <section className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
         <div className="mb-6 flex items-center gap-2">
           <TrendingUp size={20} className="text-blue-600" />
+
           <h3 className="text-lg font-semibold text-gray-800">
             Sales Overview
           </h3>
@@ -259,12 +363,15 @@ function Dashboard() {
                     <td className="py-3 pr-4 font-medium text-gray-800">
                       {product.product_name}
                     </td>
+
                     <td className="py-3 pr-4 text-gray-600">
                       {product.sku}
                     </td>
+
                     <td className="py-3 pr-4 text-gray-600">
                       {product.quantity_sold}
                     </td>
+
                     <td className="py-3 font-medium text-gray-800">
                       {formatCurrency(product.revenue)}
                     </td>
@@ -304,21 +411,25 @@ function Dashboard() {
                     <td className="py-3 pr-4 font-medium text-gray-800">
                       {sale.invoice_number}
                     </td>
+
                     <td className="py-3 pr-4 text-gray-600">
                       <span className="inline-flex items-center gap-1">
                         <User size={14} />
                         {sale.cashier_email}
                       </span>
                     </td>
+
                     <td className="py-3 pr-4 text-gray-600">
                       <span className="inline-flex items-center gap-1">
                         <CreditCard size={14} />
                         {sale.payment_method}
                       </span>
                     </td>
+
                     <td className="py-3 pr-4 text-gray-600">
                       {formatDate(sale.created_at)}
                     </td>
+
                     <td className="py-3 font-medium text-gray-800">
                       {formatCurrency(sale.total)}
                     </td>

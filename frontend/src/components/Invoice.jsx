@@ -1,4 +1,13 @@
+
+import { useRef, useState } from "react";
+import html2canvas from "html2canvas-pro";
+import { jsPDF } from "jspdf";
+
 function Invoice({ sale }) {
+    const invoiceRef = useRef(null);
+    const [downloading, setDownloading] = useState(false);
+    const [downloadError, setDownloadError] = useState("");
+
     function formatCurrency(amount) {
         return `₹${Number(amount ?? 0).toFixed(2)}`;
     }
@@ -12,10 +21,89 @@ function Invoice({ sale }) {
         });
     }
 
+    async function handleDownloadPdf() {
+        if (!invoiceRef.current || downloading) return;
+
+        try {
+            setDownloading(true);
+            setDownloadError("");
+
+            await document.fonts.ready;
+
+            const canvas = await html2canvas(invoiceRef.current, {
+                scale: 2,
+                useCORS: true,
+                backgroundColor: "#ffffff",
+                logging: false,
+                ignoreElements: (element) =>
+                    element.classList?.contains("no-print"),
+            });
+
+            const imageData = canvas.toDataURL("image/jpeg", 0.95);
+
+            const pdf = new jsPDF({
+                orientation: "portrait",
+                unit: "mm",
+                format: "a4",
+                compress: true,
+            });
+
+            const pageWidth = pdf.internal.pageSize.getWidth();
+            const pageHeight = pdf.internal.pageSize.getHeight();
+
+            const margin = 10;
+            const contentWidth = pageWidth - margin * 2;
+            const contentHeight = pageHeight - margin * 2;
+
+            const imageHeight =
+                (canvas.height * contentWidth) / canvas.width;
+
+            const totalPages = Math.ceil(
+                imageHeight / contentHeight
+            );
+
+            for (let page = 0; page < totalPages; page++) {
+                if (page > 0) {
+                    pdf.addPage();
+                }
+
+                const verticalOffset = margin - page * contentHeight;
+
+                pdf.addImage(
+                    imageData,
+                    "JPEG",
+                    margin,
+                    verticalOffset,
+                    contentWidth,
+                    imageHeight,
+                    undefined,
+                    "FAST"
+                );
+            }
+
+            const invoiceNumber = String(
+                sale.invoice_number || "invoice"
+            ).replace(/[^a-zA-Z0-9-_]/g, "_");
+
+            pdf.save(`${invoiceNumber}.pdf`);
+        } catch (error) {
+            console.error("PDF generation failed:", error);
+
+            setDownloadError(
+                "Unable to download PDF. Please try again."
+            );
+        } finally {
+            setDownloading(false);
+        }
+    }
+
     const items = Array.isArray(sale.items) ? sale.items : [];
 
     return (
-        <div className="invoice-print-area rounded-lg border border-gray-200 bg-white p-6 shadow-sm">
+        <div
+            ref={invoiceRef}
+            className="invoice-print-area rounded-lg border border-gray-200 bg-white p-6 shadow-sm"
+        >
             <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
                 <div>
                     <p className="text-xs font-semibold uppercase tracking-widest text-gray-500">
@@ -34,14 +122,35 @@ function Invoice({ sale }) {
                     </p>
                 </div>
 
-                <button
-                    type="button"
-                    onClick={() => window.print()}
-                    className="no-print rounded-lg bg-gray-800 px-4 py-2 text-sm font-medium text-white hover:bg-gray-900"
-                >
-                    Print Invoice
-                </button>
+                <div className="no-print flex flex-wrap gap-2">
+                    <button
+                        type="button"
+                        onClick={() => window.print()}
+                        data-html2canvas-ignore="true"
+                        className="rounded-lg bg-gray-800 px-4 py-2 text-sm font-medium text-white hover:bg-gray-900"
+                    >
+                        Print Invoice
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={handleDownloadPdf}
+                        disabled={downloading}
+                        data-html2canvas-ignore="true"
+                        className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                        {downloading
+                            ? "Generating PDF..."
+                            : "Download PDF"}
+                    </button>
+                </div>
             </div>
+
+            {downloadError && (
+                <p className="no-print mb-4 rounded-lg bg-red-100 p-3 text-sm text-red-700">
+                    {downloadError}
+                </p>
+            )}
 
             <div className="mb-5 grid grid-cols-1 gap-3 border-y border-gray-200 py-4 sm:grid-cols-2">
                 <div>
@@ -150,6 +259,7 @@ function Invoice({ sale }) {
                 <p className="font-semibold text-gray-800">
                     Thank you for your purchase!
                 </p>
+
                 <p className="mt-1 text-xs text-gray-500">
                     Please keep this invoice for your records.
                 </p>

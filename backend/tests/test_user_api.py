@@ -196,3 +196,172 @@ def test_deactivated_cashier_cannot_use_old_token(
 
     assert profile_response.status_code == 403
     assert profile_response.json()["detail"] == "Your account is inactive"
+
+def test_admin_cannot_deactivate_own_account(
+    client,
+    admin_headers,
+    admin_token
+):
+    response = client.get(
+        "/api/auth/me",
+        headers=admin_headers
+    )
+
+    admin_id = response.json()["id"]
+
+    deactivate_response = client.patch(
+        f"/api/users/{admin_id}/deactivate",
+        headers=admin_headers
+    )
+
+    assert deactivate_response.status_code == 400
+    assert deactivate_response.json()["detail"] == (
+        "You cannot deactivate your own account."
+    )
+
+
+def test_admin_cannot_deactivate_another_admin(
+    client,
+    admin_headers
+):
+    service = UserService(
+        UserRepository(client.app.state.database)
+    )
+
+    second_admin_id = service.create_user(
+        UserCreate(
+            email="secondadmin@test.com",
+            password="AdminPassword123"
+        ),
+        role=UserRole.ADMIN
+    )
+
+    deactivate_response = client.patch(
+        f"/api/users/{second_admin_id}/deactivate",
+        headers=admin_headers
+    )
+
+    assert deactivate_response.status_code == 403
+    assert deactivate_response.json()["detail"] == (
+        "Admin accounts cannot be deactivated."
+    )
+
+
+def test_admin_can_activate_deactivated_cashier(
+    client,
+    admin_headers,
+    create_cashier
+):
+    create_response = create_cashier()
+    assert create_response.status_code == 201
+
+    user_id = create_response.json()["id"]
+
+    # First deactivate the cashier.
+    deactivate_response = client.patch(
+        f"/api/users/{user_id}/deactivate",
+        headers=admin_headers
+    )
+
+    assert deactivate_response.status_code == 200
+
+    # Now activate the same cashier.
+    activate_response = client.patch(
+        f"/api/users/{user_id}/activate",
+        headers=admin_headers
+    )
+
+    assert activate_response.status_code == 200
+
+    # Verify the updated account status.
+    user_response = client.get(
+        f"/api/users/{user_id}",
+        headers=admin_headers
+    )
+
+    assert user_response.status_code == 200
+    assert user_response.json()["is_active"] is True
+
+
+def test_admin_can_activate_already_active_cashier(
+    client,
+    admin_headers,
+    create_cashier
+):
+    create_response = create_cashier()
+    user_id = create_response.json()["id"]
+
+    activate_response = client.patch(
+        f"/api/users/{user_id}/activate",
+        headers=admin_headers
+    )
+
+    assert activate_response.status_code == 200
+
+
+def test_admin_cannot_activate_another_admin(
+    client,
+    admin_headers
+):
+    service = UserService(
+        UserRepository(client.app.state.database)
+    )
+
+    second_admin_id = service.create_user(
+        UserCreate(
+            email="secondadmin@test.com",
+            password="AdminPassword123"
+        ),
+        role=UserRole.ADMIN
+    )
+
+    activate_response = client.patch(
+        f"/api/users/{second_admin_id}/activate",
+        headers=admin_headers
+    )
+
+    assert activate_response.status_code == 403
+
+
+def test_activate_nonexistent_user_returns_404(
+    client,
+    admin_headers
+):
+    activate_response = client.patch(
+        "/api/users/507f1f77bcf86cd799439011/activate",
+        headers=admin_headers
+    )
+
+    assert activate_response.status_code == 404
+
+
+def test_cashier_cannot_activate_another_user(
+    client,
+    admin_headers,
+    create_cashier
+):
+    create_response = create_cashier()
+    assert create_response.status_code == 201
+
+    user_id = create_response.json()["id"]
+
+    login_response = client.post(
+        "/api/auth/login",
+        json={
+            "email": "cashier@test.com",
+            "password": "CashierPassword123"
+        }
+    )
+
+    assert login_response.status_code == 200
+
+    cashier_token = login_response.json()["access_token"]
+
+    activate_response = client.patch(
+        f"/api/users/{user_id}/activate",
+        headers={
+            "Authorization": f"Bearer {cashier_token}"
+        }
+    )
+
+    assert activate_response.status_code == 403

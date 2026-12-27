@@ -100,7 +100,11 @@ def get_user_by_id(user_id: str, request: Request):
 
 
 @router.patch("/{user_id}/deactivate")
-def deactivate_user(user_id: str, request: Request):
+def deactivate_user(
+    user_id: str,
+    request: Request,
+    current_user: dict = Depends(require_admin)
+):
     if not ObjectId.is_valid(user_id):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -110,12 +114,66 @@ def deactivate_user(user_id: str, request: Request):
     service = get_user_service(request)
 
     try:
-        deactivated = service.deactivate_user(ObjectId(user_id))
+        target_user_id = ObjectId(user_id)
+
+        target_user = service.get_user_by_id(target_user_id)
+
+        if target_user["_id"] == current_user["_id"]:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="You cannot deactivate your own account."
+            )
+
+        if target_user["role"] == "admin":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Admin accounts cannot be deactivated."
+            )
+
+        deactivated = service.deactivate_user(target_user_id)
 
         if not deactivated:
             return {"message": "User is already inactive."}
 
         return {"message": "User deactivated successfully."}
+
+    except UserNotFoundError as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(error)
+        )
+
+
+@router.patch("/{user_id}/activate")
+def activate_user(
+    user_id: str,
+    request: Request
+):
+    if not ObjectId.is_valid(user_id):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid user ID"
+        )
+
+    service = get_user_service(request)
+
+    try:
+        target_user_id = ObjectId(user_id)
+
+        target_user = service.get_user_by_id(target_user_id)
+
+        if target_user["role"] == "admin":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Admin accounts cannot be activated through this endpoint."
+            )
+
+        activated = service.activate_user(target_user_id)
+
+        if not activated:
+            return {"message": "User is already active."}
+
+        return {"message": "User activated successfully."}
 
     except UserNotFoundError as error:
         raise HTTPException(

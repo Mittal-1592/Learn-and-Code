@@ -14,6 +14,7 @@ import Suppliers from "./pages/Suppliers";
 import Billing from "./pages/Billing";
 import SalesHistory from "./pages/SalesHistory";
 import Dashboard from "./pages/Dashboard";
+import Users from "./pages/Users";
 
 function App() {
   const [email, setEmail] = useState("");
@@ -167,6 +168,13 @@ function App() {
                 >
                   Suppliers
                 </button>
+
+                <button
+                  onClick={() => setCurrentPage("users")}
+                  className={navigationClass("users")}
+                >
+                  User Management
+                </button>
               </>
             )}
           </div>
@@ -197,6 +205,11 @@ function App() {
           {currentPage === "suppliers" &&
             user.role === "admin" && (
               <Suppliers user={user} />
+            )}
+
+          {currentPage === "users" &&
+            user.role === "admin" && (
+              <Users user={user} />
             )}
         </main>
       </div>

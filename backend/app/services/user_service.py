@@ -1,4 +1,3 @@
-
 from datetime import datetime, timezone
 
 from bson import ObjectId
@@ -57,7 +56,7 @@ class UserService:
 
         return user
 
-    def deactivate_user(self, user_id: ObjectId):
+    def deactivate_user(self, user_id: ObjectId) -> bool:
         user = self.user_repository.get_user_by_id(user_id)
 
         if not user:
@@ -67,4 +66,16 @@ class UserService:
             return False
 
         self.user_repository.deactivate_user(user_id)
+        return True
+
+    def activate_user(self, user_id: ObjectId) -> bool:
+        user = self.user_repository.get_user_by_id(user_id)
+
+        if not user:
+            raise UserNotFoundError("User not found.")
+
+        if user["is_active"]:
+            return False
+
+        self.user_repository.activate_user(user_id)
         return True

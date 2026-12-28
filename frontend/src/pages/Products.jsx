@@ -1,5 +1,5 @@
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import ExcelJS from "exceljs";
 import productService from "../services/productService";
 import categoryService from "../services/categoryService";
@@ -31,8 +31,11 @@ const initialStockForm = {
   reason: "",
 };
 
-// Both prices must be greater than 0 and less than 10,000.
-// Maximum two decimal places are allowed.
+const inputClass =
+  "w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-800 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100";
+
+const labelClass = "mb-1.5 block text-sm font-medium text-gray-700";
+
 function isValidPrice(value) {
   if (
     value === "" ||
@@ -53,7 +56,6 @@ function isValidPrice(value) {
   );
 }
 
-// Selling price must not be lower than cost price.
 function validatePrices(costPrice, sellingPrice) {
   if (!isValidPrice(costPrice)) {
     return "Cost Price must be greater than ₹0 and less than ₹10,000, with a maximum of 2 decimal places.";
@@ -70,7 +72,6 @@ function validatePrices(costPrice, sellingPrice) {
   return "";
 }
 
-// Quantity must be a whole number between 0 and 100.
 function isValidQuantity(value) {
   if (
     value === "" ||
@@ -83,14 +84,9 @@ function isValidQuantity(value) {
 
   const number = Number(value);
 
-  return (
-    Number.isSafeInteger(number) &&
-    number >= 0 &&
-    number <= 100
-  );
+  return Number.isSafeInteger(number) && number >= 0 && number <= 100;
 }
 
-// Reorder Level must be a whole number between 0 and 100.
 function isValidReorderLevel(value) {
   if (
     value === "" ||
@@ -103,10 +99,74 @@ function isValidReorderLevel(value) {
 
   const number = Number(value);
 
+  return Number.isSafeInteger(number) && number >= 0 && number <= 100;
+}
+
+function getStockStatus(product) {
+  if (product.quantity === 0) {
+    return "Out of Stock";
+  }
+
+  if (product.quantity <= product.reorder_level) {
+    return "Low Stock";
+  }
+
+  return "In Stock";
+}
+
+function StatusBadge({ product }) {
+  const status = getStockStatus(product);
+
+  const styles = {
+    "In Stock": "bg-green-50 text-green-700 ring-green-200",
+    "Low Stock": "bg-amber-50 text-amber-700 ring-amber-200",
+    "Out of Stock": "bg-red-50 text-red-700 ring-red-200",
+  };
+
   return (
-    Number.isSafeInteger(number) &&
-    number >= 0 &&
-    number <= 100
+    <span
+      className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset ${styles[status]}`}
+    >
+      <span className="mr-1.5 h-1.5 w-1.5 rounded-full bg-current" />
+      {status}
+    </span>
+  );
+}
+
+function StatCard({ title, value, description, icon, color }) {
+  const colors = {
+    blue: "bg-blue-50 text-blue-600",
+    green: "bg-green-50 text-green-600",
+    amber: "bg-amber-50 text-amber-600",
+    red: "bg-red-50 text-red-600",
+  };
+
+  return (
+    <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+      <div className="flex items-start justify-between">
+        <div>
+          <p className="text-sm font-medium text-gray-500">{title}</p>
+          <p className="mt-2 text-2xl font-bold text-gray-900">{value}</p>
+          <p className="mt-1 text-xs text-gray-500">{description}</p>
+        </div>
+
+        <div
+          className={`flex h-11 w-11 items-center justify-center rounded-xl text-xl ${colors[color]}`}
+        >
+          {icon}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function FormField({ label, children, hint }) {
+  return (
+    <div>
+      <label className={labelClass}>{label}</label>
+      {children}
+      {hint && <p className="mt-1.5 text-xs text-gray-500">{hint}</p>}
+    </div>
   );
 }
 
@@ -136,7 +196,21 @@ function Products({ user }) {
 
   const isAdmin = user?.role === "admin";
 
-  // Load products from backend
+  const statistics = useMemo(() => {
+    return {
+      total: products.length,
+      inStock: products.filter(
+        (product) => getStockStatus(product) === "In Stock"
+      ).length,
+      lowStock: products.filter(
+        (product) => getStockStatus(product) === "Low Stock"
+      ).length,
+      outOfStock: products.filter(
+        (product) => getStockStatus(product) === "Out of Stock"
+      ).length,
+    };
+  }, [products]);
+
   const loadProducts = useCallback(async () => {
     try {
       setLoading(true);
@@ -157,49 +231,52 @@ function Products({ user }) {
     }
   }, [search, categoryId]);
 
-  // Load categories from backend
-  const loadCategories = async () => {
-    try {
-      const data = await categoryService.getCategories();
-      setCategories(data);
-    } catch (err) {
-      setError(
-        err.response?.data?.detail || "Unable to load categories."
-      );
-    }
-  };
-
-  // Load suppliers from backend
-  const loadSuppliers = async () => {
-    try {
-      const data = await supplierService.getSuppliers();
-      setSuppliers(data);
-    } catch (err) {
-      setError(
-        err.response?.data?.detail || "Unable to load suppliers."
-      );
-    }
-  };
-
-  // Initial categories loading
+  // Load categories and suppliers when the page is mounted.
+  // Fetching is asynchronous, and state is updated after the API responds.
   useEffect(() => {
-    const timer = setTimeout(() => {
-      loadCategories();
-    }, 0);
+    let isMounted = true;
 
-    return () => clearTimeout(timer);
+    async function fetchCategories() {
+      try {
+        const data = await categoryService.getCategories();
+
+        if (isMounted) {
+          setCategories(data);
+        }
+      } catch (err) {
+        if (isMounted) {
+          setError(
+            err.response?.data?.detail || "Unable to load categories."
+          );
+        }
+      }
+    }
+
+    async function fetchSuppliers() {
+      try {
+        const data = await supplierService.getSuppliers();
+
+        if (isMounted) {
+          setSuppliers(data);
+        }
+      } catch (err) {
+        if (isMounted) {
+          setError(
+            err.response?.data?.detail || "Unable to load suppliers."
+          );
+        }
+      }
+    }
+
+    fetchCategories();
+    fetchSuppliers();
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
-  // Initial suppliers loading
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      loadSuppliers();
-    }, 0);
-
-    return () => clearTimeout(timer);
-  }, []);
-
-  // Load products whenever search or category filter changes
+  // Load products whenever search or category filter changes.
   useEffect(() => {
     const timer = setTimeout(() => {
       loadProducts();
@@ -208,17 +285,11 @@ function Products({ user }) {
     return () => clearTimeout(timer);
   }, [loadProducts]);
 
-  // Update Add Product form fields
   function handleFormChange(event) {
     const { name, value } = event.target;
 
-    // Do not allow Reorder Level to exceed 100.
     if (name === "reorder_level" && value !== "") {
-      const number = Number(value);
-
-      if (number > 100) {
-        return;
-      }
+      if (Number(value) > 100) return;
     }
 
     setFormData((previous) => ({
@@ -227,7 +298,6 @@ function Products({ user }) {
     }));
   }
 
-  // Create product
   async function handleCreateProduct(event) {
     event.preventDefault();
 
@@ -289,7 +359,6 @@ function Products({ user }) {
     }
   }
 
-  // Open Edit Product form
   function handleEditProduct(product) {
     setEditingProduct(product);
 
@@ -309,17 +378,11 @@ function Products({ user }) {
     setSuccess("");
   }
 
-  // Update Edit Product form fields
   function handleEditFormChange(event) {
     const { name, value } = event.target;
 
-    // Do not allow Reorder Level to exceed 100.
     if (name === "reorder_level" && value !== "") {
-      const number = Number(value);
-
-      if (number > 100) {
-        return;
-      }
+      if (Number(value) > 100) return;
     }
 
     setEditForm((previous) => ({
@@ -328,7 +391,6 @@ function Products({ user }) {
     }));
   }
 
-  // Save edited product
   async function handleUpdateProduct(event) {
     event.preventDefault();
 
@@ -387,7 +449,6 @@ function Products({ user }) {
     }
   }
 
-  // Open Stock Adjustment form
   function handleOpenStockAdjustment(product) {
     setStockProduct(product);
     setStockForm(initialStockForm);
@@ -398,7 +459,6 @@ function Products({ user }) {
     setSuccess("");
   }
 
-  // Update Stock Adjustment form fields
   function handleStockFormChange(event) {
     const { name, value } = event.target;
 
@@ -408,7 +468,6 @@ function Products({ user }) {
     }));
   }
 
-  // Submit Stock Adjustment
   async function handleStockAdjustment(event) {
     event.preventDefault();
 
@@ -428,12 +487,10 @@ function Products({ user }) {
       return;
     }
 
-    const updatedQuantity = stockProduct.quantity + change;
+    const updatedQuantity = Number(stockProduct.quantity) + change;
 
     if (updatedQuantity < 0 || updatedQuantity > 100) {
-      setError(
-        "Final stock quantity must be between 0 and 100."
-      );
+      setError("Final stock quantity must be between 0 and 100.");
       return;
     }
 
@@ -460,11 +517,8 @@ function Products({ user }) {
     }
   }
 
-  // Find supplier name using supplier ID
   function getSupplierName(supplierId) {
-    if (!supplierId) {
-      return "-";
-    }
+    if (!supplierId) return "-";
 
     return (
       suppliers.find((supplier) => supplier.id === supplierId)?.name ||
@@ -472,7 +526,6 @@ function Products({ user }) {
     );
   }
 
-  // Export current inventory to Excel
   async function handleExportExcel() {
     try {
       setExporting(true);
@@ -496,7 +549,6 @@ function Products({ user }) {
         { header: "Category", key: "category", width: 22 },
       ];
 
-      // Admin-only columns
       if (isAdmin) {
         columns.push(
           { header: "Supplier", key: "supplier", width: 24 },
@@ -518,7 +570,6 @@ function Products({ user }) {
 
       worksheet.columns = columns;
 
-      // Add product data
       products.forEach((product) => {
         const row = {
           name: product.name,
@@ -532,18 +583,13 @@ function Products({ user }) {
           row.supplier = getSupplierName(product.supplier_id);
           row.costPrice = product.cost_price;
           row.reorderLevel = product.reorder_level;
-          row.stockStatus =
-            product.quantity <= product.reorder_level
-              ? "Low Stock"
-              : "In Stock";
+          row.stockStatus = getStockStatus(product);
         }
 
         worksheet.addRow(row);
       });
 
-      // Style the header row
       const headerRow = worksheet.getRow(1);
-
       headerRow.height = 24;
 
       headerRow.eachCell((cell) => {
@@ -564,35 +610,25 @@ function Products({ user }) {
         };
       });
 
-      // Freeze the header row
       worksheet.views = [{ state: "frozen", ySplit: 1 }];
 
-      // Enable column filters
       worksheet.autoFilter = {
         from: { row: 1, column: 1 },
-        to: {
-          row: 1,
-          column: columns.length,
-        },
+        to: { row: 1, column: columns.length },
       };
 
-      // Format currency columns
       worksheet.getColumn("sellingPrice").numFmt = '"₹"#,##0.00';
 
       if (isAdmin) {
         worksheet.getColumn("costPrice").numFmt = '"₹"#,##0.00';
       }
 
-      // Align data rows
       worksheet.eachRow((row, rowNumber) => {
         if (rowNumber > 1) {
-          row.alignment = {
-            vertical: "middle",
-          };
+          row.alignment = { vertical: "middle" };
         }
       });
 
-      // Generate Excel file
       const buffer = await workbook.xlsx.writeBuffer();
 
       const blob = new Blob([buffer], {
@@ -618,31 +654,45 @@ function Products({ user }) {
     }
   }
 
+  function closeAllForms() {
+    setShowForm(false);
+    setEditingProduct(null);
+    setStockProduct(null);
+    setFormData(initialForm);
+    setEditForm(initialEditForm);
+    setStockForm(initialStockForm);
+    setError("");
+  }
+
   return (
-    <div className="p-6">
+    <div className="min-h-screen bg-gray-50 p-4 sm:p-6 lg:p-8">
+      <div className="mx-auto max-w-7xl">
+        {/* Page heading */}
+        <div className="mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div>
+            <p className="mb-1 text-sm font-medium text-blue-600">
+              INVENTORY MANAGEMENT
+            </p>
 
-      {/* Page heading */}
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-800">
-            Product Management
-          </h1>
+            <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">
+              Products
+            </h1>
 
-          <p className="text-gray-500">
-            Manage and monitor your shop inventory.
-          </p>
-        </div>
+            <p className="mt-1 text-sm text-gray-500">
+              Manage your products, monitor stock and maintain inventory.
+            </p>
+          </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <button
-            onClick={handleExportExcel}
-            disabled={exporting || loading}
-            className="rounded-lg bg-green-600 px-4 py-2 text-white hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {exporting ? "Exporting..." : "Export Excel"}
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              onClick={handleExportExcel}
+              disabled={exporting || loading}
+              className="inline-flex items-center justify-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 shadow-sm transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <span>↓</span>
+              {exporting ? "Exporting..." : "Export Excel"}
+            </button>
 
-          {isAdmin && (
             <button
               onClick={() => {
                 setShowForm(!showForm);
@@ -651,636 +701,670 @@ function Products({ user }) {
                 setError("");
                 setSuccess("");
               }}
-              className="rounded-lg bg-blue-600 px-4 py-2 text-white hover:bg-blue-700"
+              className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-blue-700"
             >
-              {showForm ? "Cancel" : "+ Add Product"}
+              <span className="text-lg leading-none">+</span>
+              {showForm ? "Cancel" : "Add Product"}
             </button>
-          )}
+          </div>
         </div>
-      </div>
 
-      {/* Success message */}
-      {success && (
-        <p className="mb-4 rounded bg-green-100 p-3 text-green-700">
-          {success}
-        </p>
-      )}
+        {/* Statistics */}
+        <div className="mb-7 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <StatCard
+            title="Total Products"
+            value={statistics.total}
+            description="Products in current list"
+            icon="▣"
+            color="blue"
+          />
 
-      {/* Error message */}
-      {error && (
-        <p className="mb-4 rounded bg-red-100 p-3 text-red-700">
-          {error}
-        </p>
-      )}
+          <StatCard
+            title="In Stock"
+            value={statistics.inStock}
+            description="Products with sufficient stock"
+            icon="✓"
+            color="green"
+          />
 
-      {/* Add Product Form */}
-      {showForm && isAdmin && (
-        <div className="mb-6 rounded-lg border bg-white p-6 shadow-sm">
+          <StatCard
+            title="Low Stock"
+            value={statistics.lowStock}
+            description="Products requiring attention"
+            icon="⚠"
+            color="amber"
+          />
 
-          <h2 className="mb-5 text-xl font-semibold">
-            Add New Product
-          </h2>
-
-          <form onSubmit={handleCreateProduct}>
-
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-
-              <div>
-                <label className="mb-1 block font-medium">
-                  Product Name
-                </label>
-
-                <input
-                  type="text"
-                  name="name"
-                  value={formData.name}
-                  onChange={handleFormChange}
-                  placeholder="Example: Maggi Noodles"
-                  minLength={2}
-                  maxLength={100}
-                  required
-                  className="w-full rounded-lg border p-3"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block font-medium">
-                  SKU
-                </label>
-
-                <input
-                  type="text"
-                  name="sku"
-                  value={formData.sku}
-                  onChange={handleFormChange}
-                  placeholder="Example: MAGGI-001"
-                  maxLength={50}
-                  required
-                  className="w-full rounded-lg border p-3"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block font-medium">
-                  Category
-                </label>
-
-                <select
-                  name="category_id"
-                  value={formData.category_id}
-                  onChange={handleFormChange}
-                  required
-                  className="w-full rounded-lg border p-3"
-                >
-                  <option value="">Select Category</option>
-
-                  {categories.map((category) => (
-                    <option key={category.id} value={category.id}>
-                      {category.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="mb-1 block font-medium">
-                  Supplier (Optional)
-                </label>
-
-                <select
-                  name="supplier_id"
-                  value={formData.supplier_id}
-                  onChange={handleFormChange}
-                  className="w-full rounded-lg border p-3"
-                >
-                  <option value="">No Supplier</option>
-
-                  {suppliers.map((supplier) => (
-                    <option key={supplier.id} value={supplier.id}>
-                      {supplier.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="mb-1 block font-medium">
-                  Cost Price (₹)
-                </label>
-
-                <input
-                  type="number"
-                  name="cost_price"
-                  value={formData.cost_price}
-                  onChange={handleFormChange}
-                  min="0.01"
-                  max="9999.99"
-                  step="0.01"
-                  required
-                  className="w-full rounded-lg border p-3"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block font-medium">
-                  Selling Price (₹)
-                </label>
-
-                <input
-                  type="number"
-                  name="selling_price"
-                  value={formData.selling_price}
-                  onChange={handleFormChange}
-                  min={formData.cost_price || "0.01"}
-                  max="9999.99"
-                  step="0.01"
-                  required
-                  className="w-full rounded-lg border p-3"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block font-medium">
-                  Quantity
-                </label>
-
-                <input
-                  type="number"
-                  name="quantity"
-                  value={formData.quantity}
-                  onChange={handleFormChange}
-                  min="0"
-                  max="100"
-                  step="1"
-                  required
-                  className="w-full rounded-lg border p-3"
-                />
-
-                <p className="mt-1 text-sm text-gray-500">
-                  Quantity must be between 0 and 100.
-                </p>
-              </div>
-
-              <div>
-                <label className="mb-1 block font-medium">
-                  Reorder Level
-                </label>
-
-                <input
-                  type="number"
-                  name="reorder_level"
-                  value={formData.reorder_level}
-                  onChange={handleFormChange}
-                  min="0"
-                  max="100"
-                  step="1"
-                  required
-                  className="w-full rounded-lg border p-3"
-                />
-
-                <p className="mt-1 text-sm text-gray-500">
-                  Reorder Level must be a whole number between 0 and 100.
-                </p>
-              </div>
-
-            </div>
-
-            <div className="mt-6 flex gap-3">
-
-              <button
-                type="submit"
-                disabled={saving || categories.length === 0}
-                className="rounded-lg bg-blue-600 px-5 py-2 text-white hover:bg-blue-700 disabled:opacity-50"
-              >
-                {saving ? "Saving..." : "Save Product"}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setShowForm(false);
-                  setFormData(initialForm);
-                }}
-                className="rounded-lg bg-gray-200 px-5 py-2 text-gray-700"
-              >
-                Cancel
-              </button>
-
-            </div>
-
-            {categories.length === 0 && (
-              <p className="mt-3 text-sm text-red-600">
-                No categories available. Create a category first.
-              </p>
-            )}
-
-          </form>
+          <StatCard
+            title="Out of Stock"
+            value={statistics.outOfStock}
+            description="Products with zero quantity"
+            icon="!"
+            color="red"
+          />
         </div>
-      )}
 
-      {/* Edit Product Form */}
-      {editingProduct && isAdmin && (
-        <div className="mb-6 rounded-lg border bg-white p-6 shadow-sm">
+        {/* Notifications */}
+        {success && (
+          <div
+            className="mb-5 flex items-center gap-3 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800"
+            role="status"
+          >
+            <span className="font-bold">✓</span>
+            {success}
+          </div>
+        )}
 
-          <h2 className="mb-2 text-xl font-semibold">
-            Edit Product
-          </h2>
+        {error && (
+          <div
+            className="mb-5 flex items-center gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+            role="alert"
+          >
+            <span className="font-bold">!</span>
+            {error}
+          </div>
+        )}
 
-          <p className="mb-5 text-sm text-gray-500">
-            Product: {editingProduct.name}. Quantity can only be changed
-            through Stock Adjustment.
-          </p>
-
-          <form onSubmit={handleUpdateProduct}>
-
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-
-              <div>
-                <label className="mb-1 block font-medium">
-                  Product Name
-                </label>
-
-                <input
-                  type="text"
-                  name="name"
-                  value={editForm.name}
-                  onChange={handleEditFormChange}
-                  minLength={2}
-                  maxLength={100}
-                  required
-                  className="w-full rounded-lg border p-3"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block font-medium">
-                  SKU
-                </label>
-
-                <input
-                  type="text"
-                  name="sku"
-                  value={editForm.sku}
-                  onChange={handleEditFormChange}
-                  maxLength={50}
-                  required
-                  className="w-full rounded-lg border p-3"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block font-medium">
-                  Category
-                </label>
-
-                <select
-                  name="category_id"
-                  value={editForm.category_id}
-                  onChange={handleEditFormChange}
-                  required
-                  className="w-full rounded-lg border p-3"
-                >
-                  <option value="">Select Category</option>
-
-                  {categories.map((category) => (
-                    <option key={category.id} value={category.id}>
-                      {category.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="mb-1 block font-medium">
-                  Supplier (Optional)
-                </label>
-
-                <select
-                  name="supplier_id"
-                  value={editForm.supplier_id}
-                  onChange={handleEditFormChange}
-                  className="w-full rounded-lg border p-3"
-                >
-                  <option value="">No Supplier</option>
-
-                  {suppliers.map((supplier) => (
-                    <option key={supplier.id} value={supplier.id}>
-                      {supplier.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="mb-1 block font-medium">
-                  Cost Price (₹)
-                </label>
-
-                <input
-                  type="number"
-                  name="cost_price"
-                  value={editForm.cost_price}
-                  onChange={handleEditFormChange}
-                  min="0.01"
-                  max="9999.99"
-                  step="0.01"
-                  required
-                  className="w-full rounded-lg border p-3"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block font-medium">
-                  Selling Price (₹)
-                </label>
-
-                <input
-                  type="number"
-                  name="selling_price"
-                  value={editForm.selling_price}
-                  onChange={handleEditFormChange}
-                  min={editForm.cost_price || "0.01"}
-                  max="9999.99"
-                  step="0.01"
-                  required
-                  className="w-full rounded-lg border p-3"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block font-medium">
-                  Reorder Level
-                </label>
-
-                <input
-                  type="number"
-                  name="reorder_level"
-                  value={editForm.reorder_level}
-                  onChange={handleEditFormChange}
-                  min="0"
-                  max="100"
-                  step="1"
-                  required
-                  className="w-full rounded-lg border p-3"
-                />
-
-                <p className="mt-1 text-sm text-gray-500">
-                  Reorder Level must be a whole number between 0 and 100.
-                </p>
-              </div>
-
-            </div>
-
-            <div className="mt-6 flex gap-3">
-
-              <button
-                type="submit"
-                disabled={saving}
-                className="rounded-lg bg-blue-600 px-5 py-2 text-white hover:bg-blue-700 disabled:opacity-50"
-              >
-                {saving ? "Updating..." : "Save Changes"}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingProduct(null);
-                  setEditForm(initialEditForm);
-                }}
-                className="rounded-lg bg-gray-200 px-5 py-2 text-gray-700"
-              >
-                Cancel
-              </button>
-
-            </div>
-
-          </form>
-        </div>
-      )}
-
-      {/* Stock Adjustment Form */}
-      {stockProduct && isAdmin && (
-        <div className="mb-6 rounded-lg border bg-white p-6 shadow-sm">
-
-          <h2 className="mb-2 text-xl font-semibold">
-            Stock Adjustment
-          </h2>
-
-          <p className="mb-5 text-gray-600">
-            Product: <strong>{stockProduct.name}</strong>
-            <br />
-            Current Quantity: <strong>{stockProduct.quantity}</strong>
-            <br />
-            Maximum Quantity: <strong>100</strong>
-          </p>
-
-          <form onSubmit={handleStockAdjustment}>
-
-            <div className="mb-4">
-              <label className="mb-1 block font-medium">
-                Stock Change
-              </label>
-
-              <input
-                type="number"
-                name="change"
-                value={stockForm.change}
-                onChange={handleStockFormChange}
-                step="1"
-                required
-                placeholder="Example: 10 or -5"
-                className="w-full rounded-lg border p-3"
-              />
-
+        {/* Add Product Form */}
+        {showForm && isAdmin && (
+          <section className="mb-6 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+            <div className="border-b border-gray-100 px-5 py-4 sm:px-6">
+              <h2 className="text-lg font-semibold text-gray-900">
+                Add New Product
+              </h2>
               <p className="mt-1 text-sm text-gray-500">
-                Positive number increases stock. Negative number decreases stock.
-                Final quantity must remain between 0 and 100.
+                Enter the product details to add it to your inventory.
               </p>
             </div>
 
-            <div className="mb-5">
-              <label className="mb-1 block font-medium">
-                Reason
-              </label>
+            <form onSubmit={handleCreateProduct} className="p-5 sm:p-6">
+              <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+                <FormField label="Product Name">
+                  <input
+                    className={inputClass}
+                    type="text"
+                    name="name"
+                    value={formData.name}
+                    onChange={handleFormChange}
+                    placeholder="Example: Maggi Noodles"
+                    minLength={2}
+                    maxLength={100}
+                    required
+                  />
+                </FormField>
 
-              <textarea
-                name="reason"
-                value={stockForm.reason}
-                onChange={handleStockFormChange}
-                minLength={3}
-                maxLength={250}
-                required
-                placeholder="Example: New stock received from supplier"
-                className="w-full rounded-lg border p-3"
-                rows={3}
-              />
-            </div>
+                <FormField label="SKU">
+                  <input
+                    className={inputClass}
+                    type="text"
+                    name="sku"
+                    value={formData.sku}
+                    onChange={handleFormChange}
+                    placeholder="Example: MAGGI-001"
+                    maxLength={50}
+                    required
+                  />
+                </FormField>
 
-            <div className="flex gap-3">
-
-              <button
-                type="submit"
-                disabled={saving}
-                className="rounded-lg bg-blue-600 px-5 py-2 text-white hover:bg-blue-700 disabled:opacity-50"
-              >
-                {saving ? "Adjusting..." : "Adjust Stock"}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setStockProduct(null);
-                  setStockForm(initialStockForm);
-                }}
-                className="rounded-lg bg-gray-200 px-5 py-2 text-gray-700"
-              >
-                Cancel
-              </button>
-
-            </div>
-
-          </form>
-        </div>
-      )}
-
-      {/* Search and category filter */}
-      <div className="mb-5 flex flex-wrap gap-3">
-
-        <input
-          type="text"
-          placeholder="Search by product name or SKU"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          className="min-w-64 flex-1 rounded-lg border p-3"
-        />
-
-        <select
-          value={categoryId}
-          onChange={(event) => setCategoryId(event.target.value)}
-          className="rounded-lg border p-3"
-        >
-          <option value="">All Categories</option>
-
-          {categories.map((category) => (
-            <option key={category.id} value={category.id}>
-              {category.name}
-            </option>
-          ))}
-        </select>
-
-      </div>
-
-      {/* Product table */}
-      {loading ? (
-        <p>Loading products...</p>
-      ) : (
-        <div className="overflow-x-auto rounded-lg border bg-white">
-
-          <table className="w-full text-left">
-
-            <thead className="bg-gray-100">
-              <tr>
-                <th className="p-3">Product</th>
-                <th className="p-3">SKU</th>
-                <th className="p-3">Category</th>
-                <th className="p-3">Supplier</th>
-
-                {isAdmin && (
-                  <th className="p-3">Cost Price</th>
-                )}
-
-                <th className="p-3">Selling Price</th>
-                <th className="p-3">Quantity</th>
-
-                {isAdmin && (
-                  <>
-                    <th className="p-3">Status</th>
-                    <th className="p-3">Actions</th>
-                  </>
-                )}
-              </tr>
-            </thead>
-
-            <tbody>
-              {products.map((product) => (
-                <tr key={product.id} className="border-t">
-
-                  <td className="p-3">{product.name}</td>
-                  <td className="p-3">{product.sku}</td>
-                  <td className="p-3">{product.category_name}</td>
-                  <td className="p-3">
-                    {getSupplierName(product.supplier_id)}
-                  </td>
-
-                  {isAdmin && (
-                    <td className="p-3">
-                      ₹{product.cost_price}
-                    </td>
-                  )}
-
-                  <td className="p-3">
-                    ₹{product.selling_price}
-                  </td>
-
-                  <td className="p-3">
-                    {product.quantity}
-                  </td>
-
-                  {isAdmin && (
-                    <>
-                      <td className="p-3">
-                        {product.quantity <= product.reorder_level ? (
-                          <span className="text-red-600">
-                            Low Stock
-                          </span>
-                        ) : (
-                          <span className="text-green-600">
-                            In Stock
-                          </span>
-                        )}
-                      </td>
-
-                      <td className="p-3">
-                        <div className="flex flex-wrap gap-2">
-
-                          <button
-                            onClick={() => handleEditProduct(product)}
-                            className="rounded bg-blue-600 px-3 py-1 text-white hover:bg-blue-700"
-                          >
-                            Edit
-                          </button>
-
-                          <button
-                            onClick={() => handleOpenStockAdjustment(product)}
-                            className="rounded bg-green-600 px-3 py-1 text-white hover:bg-green-700"
-                          >
-                            Adjust Stock
-                          </button>
-
-                        </div>
-                      </td>
-                    </>
-                  )}
-
-                </tr>
-              ))}
-
-              {products.length === 0 && (
-                <tr>
-                  <td
-                    colSpan={isAdmin ? 9 : 6}
-                    className="p-6 text-center text-gray-500"
+                <FormField label="Category">
+                  <select
+                    className={inputClass}
+                    name="category_id"
+                    value={formData.category_id}
+                    onChange={handleFormChange}
+                    required
                   >
-                    No products found.
-                  </td>
-                </tr>
+                    <option value="">Select Category</option>
+                    {categories.map((category) => (
+                      <option key={category.id} value={category.id}>
+                        {category.name}
+                      </option>
+                    ))}
+                  </select>
+                </FormField>
+
+                <FormField label="Supplier (Optional)">
+                  <select
+                    className={inputClass}
+                    name="supplier_id"
+                    value={formData.supplier_id}
+                    onChange={handleFormChange}
+                  >
+                    <option value="">No Supplier</option>
+                    {suppliers.map((supplier) => (
+                      <option key={supplier.id} value={supplier.id}>
+                        {supplier.name}
+                      </option>
+                    ))}
+                  </select>
+                </FormField>
+
+                <FormField label="Cost Price (₹)" hint="Maximum ₹9,999.99">
+                  <input
+                    className={inputClass}
+                    type="number"
+                    name="cost_price"
+                    value={formData.cost_price}
+                    onChange={handleFormChange}
+                    min="0.01"
+                    max="9999.99"
+                    step="0.01"
+                    required
+                  />
+                </FormField>
+
+                <FormField
+                  label="Selling Price (₹)"
+                  hint="Must be greater than or equal to cost price."
+                >
+                  <input
+                    className={inputClass}
+                    type="number"
+                    name="selling_price"
+                    value={formData.selling_price}
+                    onChange={handleFormChange}
+                    min={formData.cost_price || "0.01"}
+                    max="9999.99"
+                    step="0.01"
+                    required
+                  />
+                </FormField>
+
+                <FormField
+                  label="Initial Quantity"
+                  hint="Enter a whole number between 0 and 100."
+                >
+                  <input
+                    className={inputClass}
+                    type="number"
+                    name="quantity"
+                    value={formData.quantity}
+                    onChange={handleFormChange}
+                    min="0"
+                    max="100"
+                    step="1"
+                    required
+                  />
+                </FormField>
+
+                <FormField
+                  label="Reorder Level"
+                  hint="Enter a whole number between 0 and 100."
+                >
+                  <input
+                    className={inputClass}
+                    type="number"
+                    name="reorder_level"
+                    value={formData.reorder_level}
+                    onChange={handleFormChange}
+                    min="0"
+                    max="100"
+                    step="1"
+                    required
+                  />
+                </FormField>
+              </div>
+
+              <div className="mt-7 flex flex-wrap gap-3 border-t border-gray-100 pt-5">
+                <button
+                  type="submit"
+                  disabled={saving || categories.length === 0}
+                  className="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {saving ? "Saving Product..." : "Save Product"}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={closeAllForms}
+                  className="rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-medium text-gray-700 transition hover:bg-gray-50"
+                >
+                  Cancel
+                </button>
+              </div>
+
+              {categories.length === 0 && (
+                <p className="mt-3 text-sm text-red-600">
+                  No categories available. Create a category first.
+                </p>
               )}
+            </form>
+          </section>
+        )}
 
-            </tbody>
-          </table>
-        </div>
-      )}
+        {/* Edit Product Form */}
+        {editingProduct && isAdmin && (
+          <section className="mb-6 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+            <div className="border-b border-gray-100 px-5 py-4 sm:px-6">
+              <h2 className="text-lg font-semibold text-gray-900">
+                Edit Product
+              </h2>
+              <p className="mt-1 text-sm text-gray-500">
+                Update details for {editingProduct.name}. Quantity can only
+                be changed through Stock Adjustment.
+              </p>
+            </div>
 
+            <form onSubmit={handleUpdateProduct} className="p-5 sm:p-6">
+              <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+                <FormField label="Product Name">
+                  <input
+                    className={inputClass}
+                    type="text"
+                    name="name"
+                    value={editForm.name}
+                    onChange={handleEditFormChange}
+                    minLength={2}
+                    maxLength={100}
+                    required
+                  />
+                </FormField>
+
+                <FormField label="SKU">
+                  <input
+                    className={inputClass}
+                    type="text"
+                    name="sku"
+                    value={editForm.sku}
+                    onChange={handleEditFormChange}
+                    maxLength={50}
+                    required
+                  />
+                </FormField>
+
+                <FormField label="Category">
+                  <select
+                    className={inputClass}
+                    name="category_id"
+                    value={editForm.category_id}
+                    onChange={handleEditFormChange}
+                    required
+                  >
+                    <option value="">Select Category</option>
+                    {categories.map((category) => (
+                      <option key={category.id} value={category.id}>
+                        {category.name}
+                      </option>
+                    ))}
+                  </select>
+                </FormField>
+
+                <FormField label="Supplier (Optional)">
+                  <select
+                    className={inputClass}
+                    name="supplier_id"
+                    value={editForm.supplier_id}
+                    onChange={handleEditFormChange}
+                  >
+                    <option value="">No Supplier</option>
+                    {suppliers.map((supplier) => (
+                      <option key={supplier.id} value={supplier.id}>
+                        {supplier.name}
+                      </option>
+                    ))}
+                  </select>
+                </FormField>
+
+                <FormField label="Cost Price (₹)">
+                  <input
+                    className={inputClass}
+                    type="number"
+                    name="cost_price"
+                    value={editForm.cost_price}
+                    onChange={handleEditFormChange}
+                    min="0.01"
+                    max="9999.99"
+                    step="0.01"
+                    required
+                  />
+                </FormField>
+
+                <FormField label="Selling Price (₹)">
+                  <input
+                    className={inputClass}
+                    type="number"
+                    name="selling_price"
+                    value={editForm.selling_price}
+                    onChange={handleEditFormChange}
+                    min={editForm.cost_price || "0.01"}
+                    max="9999.99"
+                    step="0.01"
+                    required
+                  />
+                </FormField>
+
+                <FormField
+                  label="Reorder Level"
+                  hint="Enter a whole number between 0 and 100."
+                >
+                  <input
+                    className={inputClass}
+                    type="number"
+                    name="reorder_level"
+                    value={editForm.reorder_level}
+                    onChange={handleEditFormChange}
+                    min="0"
+                    max="100"
+                    step="1"
+                    required
+                  />
+                </FormField>
+              </div>
+
+              <div className="mt-7 flex flex-wrap gap-3 border-t border-gray-100 pt-5">
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-blue-700 disabled:opacity-50"
+                >
+                  {saving ? "Updating..." : "Save Changes"}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={closeAllForms}
+                  className="rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-medium text-gray-700 transition hover:bg-gray-50"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          </section>
+        )}
+
+        {/* Stock Adjustment Form */}
+        {stockProduct && isAdmin && (
+          <section className="mb-6 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+            <div className="border-b border-gray-100 px-5 py-4 sm:px-6">
+              <h2 className="text-lg font-semibold text-gray-900">
+                Stock Adjustment
+              </h2>
+              <p className="mt-1 text-sm text-gray-500">
+                Record incoming or outgoing stock for {stockProduct.name}.
+              </p>
+            </div>
+
+            <form onSubmit={handleStockAdjustment} className="p-5 sm:p-6">
+              <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <div className="rounded-lg bg-gray-50 p-4">
+                  <p className="text-xs font-medium text-gray-500">
+                    Product
+                  </p>
+                  <p className="mt-1 font-semibold text-gray-900">
+                    {stockProduct.name}
+                  </p>
+                </div>
+
+                <div className="rounded-lg bg-blue-50 p-4">
+                  <p className="text-xs font-medium text-blue-700">
+                    Current Quantity
+                  </p>
+                  <p className="mt-1 text-xl font-bold text-blue-900">
+                    {stockProduct.quantity}
+                  </p>
+                </div>
+
+                <div className="rounded-lg bg-amber-50 p-4">
+                  <p className="text-xs font-medium text-amber-700">
+                    Maximum Quantity
+                  </p>
+                  <p className="mt-1 text-xl font-bold text-amber-900">
+                    100
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+                <FormField
+                  label="Stock Change"
+                  hint="Positive number increases stock. Negative number decreases stock."
+                >
+                  <input
+                    className={inputClass}
+                    type="number"
+                    name="change"
+                    value={stockForm.change}
+                    onChange={handleStockFormChange}
+                    step="1"
+                    required
+                    placeholder="Example: 10 or -5"
+                  />
+                </FormField>
+
+                <FormField
+                  label="Reason"
+                  hint="Enter at least 3 characters."
+                >
+                  <textarea
+                    className={inputClass}
+                    name="reason"
+                    value={stockForm.reason}
+                    onChange={handleStockFormChange}
+                    minLength={3}
+                    maxLength={250}
+                    required
+                    rows={3}
+                    placeholder="Example: New stock received from supplier"
+                  />
+                </FormField>
+              </div>
+
+              <div className="mt-7 flex flex-wrap gap-3 border-t border-gray-100 pt-5">
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-blue-700 disabled:opacity-50"
+                >
+                  {saving ? "Adjusting Stock..." : "Confirm Adjustment"}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={closeAllForms}
+                  className="rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-medium text-gray-700 transition hover:bg-gray-50"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          </section>
+        )}
+
+        {/* Product list */}
+        <section className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+          <div className="border-b border-gray-100 px-5 py-5 sm:px-6">
+            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+              <div>
+                <h2 className="text-lg font-semibold text-gray-900">
+                  Product Inventory
+                </h2>
+                <p className="mt-1 text-sm text-gray-500">
+                  View and manage the products in your shop.
+                </p>
+              </div>
+
+              <span className="w-fit rounded-full bg-gray-100 px-3 py-1 text-xs font-medium text-gray-600">
+                {products.length} products
+              </span>
+            </div>
+
+            {/* Search and filters */}
+            <div className="mt-5 flex flex-col gap-3 sm:flex-row">
+              <div className="relative flex-1">
+                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">
+                  ⌕
+                </span>
+
+                <input
+                  type="text"
+                  placeholder="Search by product name or SKU..."
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  className={`${inputClass} pl-9`}
+                />
+              </div>
+
+              <select
+                value={categoryId}
+                onChange={(event) => setCategoryId(event.target.value)}
+                className={`${inputClass} sm:w-56`}
+              >
+                <option value="">All Categories</option>
+                {categories.map((category) => (
+                  <option key={category.id} value={category.id}>
+                    {category.name}
+                  </option>
+                ))}
+              </select>
+
+              <button
+                onClick={loadProducts}
+                disabled={loading}
+                className="rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 transition hover:bg-gray-50 disabled:opacity-50"
+              >
+                {loading ? "Loading..." : "Refresh"}
+              </button>
+            </div>
+          </div>
+
+          {/* Table */}
+          {loading ? (
+            <div className="flex flex-col items-center justify-center px-6 py-16">
+              <div className="mb-3 h-8 w-8 animate-spin rounded-full border-4 border-blue-100 border-t-blue-600" />
+              <p className="text-sm text-gray-500">
+                Loading product inventory...
+              </p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[900px] text-left">
+                <thead className="bg-gray-50">
+                  <tr className="border-y border-gray-100 text-xs uppercase tracking-wide text-gray-500">
+                    <th className="px-5 py-4 font-semibold">Product</th>
+                    <th className="px-4 py-4 font-semibold">SKU</th>
+                    <th className="px-4 py-4 font-semibold">Category</th>
+                    <th className="px-4 py-4 font-semibold">Supplier</th>
+
+                    {isAdmin && (
+                      <th className="px-4 py-4 font-semibold">
+                        Cost Price
+                      </th>
+                    )}
+
+                    <th className="px-4 py-4 font-semibold">
+                      Selling Price
+                    </th>
+                    <th className="px-4 py-4 font-semibold">Quantity</th>
+
+                    {isAdmin && (
+                      <>
+                        <th className="px-4 py-4 font-semibold">Status</th>
+                        <th className="px-5 py-4 text-right font-semibold">
+                          Actions
+                        </th>
+                      </>
+                    )}
+                  </tr>
+                </thead>
+
+                <tbody className="divide-y divide-gray-100">
+                  {products.map((product) => (
+                    <tr
+                      key={product.id}
+                      className="transition hover:bg-gray-50"
+                    >
+                      <td className="px-5 py-4">
+                        <p className="font-medium text-gray-900">
+                          {product.name}
+                        </p>
+                      </td>
+
+                      <td className="px-4 py-4 text-sm text-gray-600">
+                        {product.sku}
+                      </td>
+
+                      <td className="px-4 py-4 text-sm text-gray-600">
+                        {product.category_name}
+                      </td>
+
+                      <td className="px-4 py-4 text-sm text-gray-600">
+                        {getSupplierName(product.supplier_id)}
+                      </td>
+
+                      {isAdmin && (
+                        <td className="px-4 py-4 text-sm text-gray-700">
+                          ₹{Number(product.cost_price).toFixed(2)}
+                        </td>
+                      )}
+
+                      <td className="px-4 py-4 text-sm font-medium text-gray-900">
+                        ₹{Number(product.selling_price).toFixed(2)}
+                      </td>
+
+                      <td className="px-4 py-4 text-sm font-semibold text-gray-800">
+                        {product.quantity}
+                      </td>
+
+                      {isAdmin && (
+                        <>
+                          <td className="px-4 py-4">
+                            <StatusBadge product={product} />
+                          </td>
+
+                          <td className="px-5 py-4">
+                            <div className="flex justify-end gap-2">
+                              <button
+                                onClick={() => handleEditProduct(product)}
+                                className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
+                              >
+                                Edit
+                              </button>
+
+                              <button
+                                onClick={() =>
+                                  handleOpenStockAdjustment(product)
+                                }
+                                className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 transition hover:border-green-300 hover:bg-green-50 hover:text-green-700"
+                              >
+                                Adjust Stock
+                              </button>
+                            </div>
+                          </td>
+                        </>
+                      )}
+                    </tr>
+                  ))}
+
+                  {products.length === 0 && (
+                    <tr>
+                      <td
+                        colSpan={isAdmin ? 9 : 6}
+                        className="px-6 py-16 text-center"
+                      >
+                        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-gray-100 text-xl text-gray-500">
+                          ▣
+                        </div>
+
+                        <p className="mt-3 font-medium text-gray-800">
+                          No products found
+                        </p>
+
+                        <p className="mt-1 text-sm text-gray-500">
+                          Try changing your search or category filter.
+                        </p>
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <div className="border-t border-gray-100 px-5 py-3 text-xs text-gray-500 sm:px-6">
+            Showing {products.length} product(s) in the current inventory list.
+          </div>
+        </section>
+      </div>
     </div>
   );
 }

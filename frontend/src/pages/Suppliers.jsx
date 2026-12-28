@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from "react";
 import supplierService from "../services/supplierService";
 
@@ -8,6 +9,21 @@ const initialForm = {
   email: "",
   address: "",
 };
+
+// Validate supplier name.
+// Allows letters, spaces, hyphens, &, apostrophes and dots.
+function isValidSupplierName(name) {
+  const trimmedName = name.trim();
+
+  const nameRegex =
+    /^[\p{L}\p{M}]+(?:[ .&'-][\p{L}\p{M}]+)*$/u;
+
+  return (
+    trimmedName.length >= 2 &&
+    trimmedName.length <= 100 &&
+    nameRegex.test(trimmedName)
+  );
+}
 
 function Suppliers({ user }) {
   const [suppliers, setSuppliers] = useState([]);
@@ -100,8 +116,10 @@ function Suppliers({ user }) {
     };
 
     // Validate supplier name.
-    if (supplierData.name.length < 2) {
-      setError("Supplier name must contain at least 2 characters.");
+    if (!isValidSupplierName(supplierData.name)) {
+      setError(
+        "Please enter a valid supplier name. Use 2-100 characters containing letters, spaces, hyphens, &, apostrophes or dots. Numbers-only and special-character-only names are not allowed."
+      );
       return;
     }
 
@@ -146,6 +164,10 @@ function Suppliers({ user }) {
       if (Array.isArray(detail)) {
         const errorMessages = detail.map((item) => {
           const field = item.loc?.[item.loc.length - 1];
+
+          if (field === "name") {
+            return "Please enter a valid supplier name.";
+          }
 
           if (field === "email") {
             return "Please enter a valid email address.";
@@ -262,6 +284,10 @@ function Suppliers({ user }) {
                 placeholder="Enter supplier name"
                 className="w-full rounded-lg border p-3"
               />
+
+              <p className="mt-1 text-sm text-gray-500">
+                Use letters, spaces, hyphens, &, apostrophes or dots.
+              </p>
             </div>
 
             <div>

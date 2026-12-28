@@ -90,6 +90,26 @@ function isValidQuantity(value) {
   );
 }
 
+// Reorder Level must be a whole number between 0 and 100.
+function isValidReorderLevel(value) {
+  if (
+    value === "" ||
+    value === null ||
+    value === undefined ||
+    String(value).trim() === ""
+  ) {
+    return false;
+  }
+
+  const number = Number(value);
+
+  return (
+    Number.isSafeInteger(number) &&
+    number >= 0 &&
+    number <= 100
+  );
+}
+
 function Products({ user }) {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -192,6 +212,15 @@ function Products({ user }) {
   function handleFormChange(event) {
     const { name, value } = event.target;
 
+    // Do not allow Reorder Level to exceed 100.
+    if (name === "reorder_level" && value !== "") {
+      const number = Number(value);
+
+      if (number > 100) {
+        return;
+      }
+    }
+
     setFormData((previous) => ({
       ...previous,
       [name]: value,
@@ -222,6 +251,11 @@ function Products({ user }) {
 
     if (!isValidQuantity(formData.quantity)) {
       setError("Quantity must be a whole number between 0 and 100.");
+      return;
+    }
+
+    if (!isValidReorderLevel(formData.reorder_level)) {
+      setError("Reorder Level must be a whole number between 0 and 100.");
       return;
     }
 
@@ -279,6 +313,15 @@ function Products({ user }) {
   function handleEditFormChange(event) {
     const { name, value } = event.target;
 
+    // Do not allow Reorder Level to exceed 100.
+    if (name === "reorder_level" && value !== "") {
+      const number = Number(value);
+
+      if (number > 100) {
+        return;
+      }
+    }
+
     setEditForm((previous) => ({
       ...previous,
       [name]: value,
@@ -304,6 +347,11 @@ function Products({ user }) {
 
     if (priceError) {
       setError(priceError);
+      return;
+    }
+
+    if (!isValidReorderLevel(editForm.reorder_level)) {
+      setError("Reorder Level must be a whole number between 0 and 100.");
       return;
     }
 
@@ -784,10 +832,15 @@ function Products({ user }) {
                   value={formData.reorder_level}
                   onChange={handleFormChange}
                   min="0"
+                  max="100"
                   step="1"
                   required
                   className="w-full rounded-lg border p-3"
                 />
+
+                <p className="mt-1 text-sm text-gray-500">
+                  Reorder Level must be a whole number between 0 and 100.
+                </p>
               </div>
 
             </div>
@@ -965,10 +1018,15 @@ function Products({ user }) {
                   value={editForm.reorder_level}
                   onChange={handleEditFormChange}
                   min="0"
+                  max="100"
                   step="1"
                   required
                   className="w-full rounded-lg border p-3"
                 />
+
+                <p className="mt-1 text-sm text-gray-500">
+                  Reorder Level must be a whole number between 0 and 100.
+                </p>
               </div>
 
             </div>

@@ -1,3 +1,4 @@
+
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -5,26 +6,33 @@ from pydantic import BaseModel, Field, field_validator
 
 
 class ProductCreate(BaseModel):
-    name: str = Field(min_length=2, max_length=100)
+    name: str = Field(min_length=2, max_length=50)
     category_id: str
     sku: str = Field(min_length=1, max_length=50)
-    cost_price: float = Field(ge=0)
-    selling_price: float = Field(ge=0)
-    quantity: int = Field(ge=0)
-    reorder_level: int = Field(default=5, ge=0)
+    cost_price: int = Field(strict=True, ge=0)
+    selling_price: int = Field(strict=True, ge=0)
+    quantity: int = Field(strict=True, ge=0)
+    reorder_level: int = Field(default=5, strict=True, ge=0)
     supplier_id: Optional[str] = None
 
     @field_validator("name", "sku")
     @classmethod
     def normalize_text(cls, value):
-        return value.strip()
+        value = value.strip()
+
+        if not value:
+            raise ValueError("This field cannot be empty.")
+
+        return value
 
     @field_validator("category_id")
     @classmethod
     def validate_category_id(cls, value):
         value = value.strip()
+
         if not value:
             raise ValueError("Category ID is required")
+
         return value
 
     @field_validator("supplier_id")
@@ -34,18 +42,26 @@ class ProductCreate(BaseModel):
 
 
 class ProductUpdate(BaseModel):
-    name: Optional[str] = Field(default=None, min_length=2, max_length=100)
+    name: Optional[str] = Field(default=None, min_length=2, max_length=50)
     category_id: Optional[str] = None
     sku: Optional[str] = Field(default=None, min_length=1, max_length=50)
-    cost_price: Optional[float] = Field(default=None, ge=0)
-    selling_price: Optional[float] = Field(default=None, ge=0)
-    reorder_level: Optional[int] = Field(default=None, ge=0)
+    cost_price: Optional[int] = Field(default=None, strict=True, ge=0)
+    selling_price: Optional[int] = Field(default=None, strict=True, ge=0)
+    reorder_level: Optional[int] = Field(default=None, strict=True, ge=0)
     supplier_id: Optional[str] = None
 
     @field_validator("name", "sku")
     @classmethod
     def normalize_text(cls, value):
-        return value.strip() if value is not None else value
+        if value is None:
+            return value
+
+        value = value.strip()
+
+        if not value:
+            raise ValueError("This field cannot be empty.")
+
+        return value
 
 
 class ProductAdminResponse(BaseModel):
@@ -100,7 +116,7 @@ class CategoryResponse(BaseModel):
 
 
 class StockAdjustmentCreate(BaseModel):
-    change: int
+    change: int = Field(strict=True)
     reason: str = Field(min_length=3, max_length=250)
 
     @field_validator("reason")

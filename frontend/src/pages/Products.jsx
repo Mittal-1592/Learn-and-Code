@@ -31,6 +31,65 @@ const initialStockForm = {
   reason: "",
 };
 
+// Both prices must be greater than 0 and less than 10,000.
+// Maximum two decimal places are allowed.
+function isValidPrice(value) {
+  if (
+    value === "" ||
+    value === null ||
+    value === undefined ||
+    String(value).trim() === ""
+  ) {
+    return false;
+  }
+
+  const number = Number(value);
+
+  return (
+    Number.isFinite(number) &&
+    number > 0 &&
+    number < 10000 &&
+    /^\d+(\.\d{1,2})?$/.test(String(value))
+  );
+}
+
+// Selling price must not be lower than cost price.
+function validatePrices(costPrice, sellingPrice) {
+  if (!isValidPrice(costPrice)) {
+    return "Cost Price must be greater than ₹0 and less than ₹10,000, with a maximum of 2 decimal places.";
+  }
+
+  if (!isValidPrice(sellingPrice)) {
+    return "Selling Price must be greater than ₹0 and less than ₹10,000, with a maximum of 2 decimal places.";
+  }
+
+  if (Number(sellingPrice) < Number(costPrice)) {
+    return "Selling Price must be greater than or equal to Cost Price.";
+  }
+
+  return "";
+}
+
+// Quantity must be a whole number between 0 and 100.
+function isValidQuantity(value) {
+  if (
+    value === "" ||
+    value === null ||
+    value === undefined ||
+    String(value).trim() === ""
+  ) {
+    return false;
+  }
+
+  const number = Number(value);
+
+  return (
+    Number.isSafeInteger(number) &&
+    number >= 0 &&
+    number <= 100
+  );
+}
+
 function Products({ user }) {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -151,6 +210,21 @@ function Products({ user }) {
       return;
     }
 
+    const priceError = validatePrices(
+      formData.cost_price,
+      formData.selling_price
+    );
+
+    if (priceError) {
+      setError(priceError);
+      return;
+    }
+
+    if (!isValidQuantity(formData.quantity)) {
+      setError("Quantity must be a whole number between 0 and 100.");
+      return;
+    }
+
     try {
       setSaving(true);
 
@@ -223,6 +297,16 @@ function Products({ user }) {
       return;
     }
 
+    const priceError = validatePrices(
+      editForm.cost_price,
+      editForm.selling_price
+    );
+
+    if (priceError) {
+      setError(priceError);
+      return;
+    }
+
     try {
       setSaving(true);
 
@@ -286,13 +370,22 @@ function Products({ user }) {
     const change = Number(stockForm.change);
     const reason = stockForm.reason.trim();
 
-    if (!Number.isInteger(change) || change === 0) {
+    if (!Number.isSafeInteger(change) || change === 0) {
       setError("Enter a non-zero whole number for stock change.");
       return;
     }
 
     if (reason.length < 3) {
       setError("Please enter a reason with at least 3 characters.");
+      return;
+    }
+
+    const updatedQuantity = stockProduct.quantity + change;
+
+    if (updatedQuantity < 0 || updatedQuantity > 100) {
+      setError(
+        "Final stock quantity must be between 0 and 100."
+      );
       return;
     }
 
@@ -632,7 +725,8 @@ function Products({ user }) {
                   name="cost_price"
                   value={formData.cost_price}
                   onChange={handleFormChange}
-                  min="0"
+                  min="0.01"
+                  max="9999.99"
                   step="0.01"
                   required
                   className="w-full rounded-lg border p-3"
@@ -649,7 +743,8 @@ function Products({ user }) {
                   name="selling_price"
                   value={formData.selling_price}
                   onChange={handleFormChange}
-                  min="0"
+                  min={formData.cost_price || "0.01"}
+                  max="9999.99"
                   step="0.01"
                   required
                   className="w-full rounded-lg border p-3"
@@ -667,10 +762,15 @@ function Products({ user }) {
                   value={formData.quantity}
                   onChange={handleFormChange}
                   min="0"
+                  max="100"
                   step="1"
                   required
                   className="w-full rounded-lg border p-3"
                 />
+
+                <p className="mt-1 text-sm text-gray-500">
+                  Quantity must be between 0 and 100.
+                </p>
               </div>
 
               <div>
@@ -828,7 +928,8 @@ function Products({ user }) {
                   name="cost_price"
                   value={editForm.cost_price}
                   onChange={handleEditFormChange}
-                  min="0"
+                  min="0.01"
+                  max="9999.99"
                   step="0.01"
                   required
                   className="w-full rounded-lg border p-3"
@@ -845,7 +946,8 @@ function Products({ user }) {
                   name="selling_price"
                   value={editForm.selling_price}
                   onChange={handleEditFormChange}
-                  min="0"
+                  min={editForm.cost_price || "0.01"}
+                  max="9999.99"
                   step="0.01"
                   required
                   className="w-full rounded-lg border p-3"
@@ -910,6 +1012,8 @@ function Products({ user }) {
             Product: <strong>{stockProduct.name}</strong>
             <br />
             Current Quantity: <strong>{stockProduct.quantity}</strong>
+            <br />
+            Maximum Quantity: <strong>100</strong>
           </p>
 
           <form onSubmit={handleStockAdjustment}>
@@ -932,6 +1036,7 @@ function Products({ user }) {
 
               <p className="mt-1 text-sm text-gray-500">
                 Positive number increases stock. Negative number decreases stock.
+                Final quantity must remain between 0 and 100.
               </p>
             </div>
 

@@ -53,10 +53,28 @@ function App() {
     event.preventDefault();
 
     setError("");
+
+    const trimmedEmail = email.trim();
+
+    const emailPattern =
+      /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
+
+    if (!emailPattern.test(trimmedEmail)) {
+      setError(
+        "Please enter a valid email address, e.g. admin@example.com."
+      );
+      return;
+    }
+
+    if (!password) {
+      setError("Password is required.");
+      return;
+    }
+
     setLoading(true);
 
     try {
-      await loginUser(email, password);
+      await loginUser(trimmedEmail, password);
 
       const currentUser = await getCurrentUser();
 
@@ -65,8 +83,10 @@ function App() {
       setPassword("");
     } catch (error) {
       setError(
-        error.response?.data?.detail ||
-          "Unable to login. Please try again."
+        error.code === "ECONNABORTED"
+          ? "Request timed out. Please check whether the backend is running."
+          : error.response?.data?.detail ||
+              "Unable to login. Please try again."
       );
     } finally {
       setLoading(false);
@@ -181,36 +201,22 @@ function App() {
         </nav>
 
         <main className="mx-auto max-w-7xl">
-          {currentPage === "dashboard" && (
-            <Dashboard />
-          )}
+          {currentPage === "dashboard" && <Dashboard />}
 
-          {currentPage === "billing" && (
-            <Billing />
-          )}
+          {currentPage === "billing" && <Billing />}
 
-          {currentPage === "sales" && (
-            <SalesHistory />
-          )}
+          {currentPage === "sales" && <SalesHistory />}
 
-          {currentPage === "products" && (
-            <Products user={user} />
-          )}
+          {currentPage === "products" && <Products user={user} />}
 
           {currentPage === "categories" &&
-            user.role === "admin" && (
-              <Categories user={user} />
-            )}
+            user.role === "admin" && <Categories user={user} />}
 
           {currentPage === "suppliers" &&
-            user.role === "admin" && (
-              <Suppliers user={user} />
-            )}
+            user.role === "admin" && <Suppliers user={user} />}
 
           {currentPage === "users" &&
-            user.role === "admin" && (
-              <Users user={user} />
-            )}
+            user.role === "admin" && <Users user={user} />}
         </main>
       </div>
     );
@@ -229,37 +235,44 @@ function App() {
 
         <form onSubmit={handleLogin}>
           <div className="mb-5">
-            <label className="mb-2 block font-medium">
+            <label htmlFor="email" className="mb-2 block font-medium">
               Email
             </label>
 
             <input
+              id="email"
               type="email"
               value={email}
               onChange={(event) => setEmail(event.target.value)}
               placeholder="Enter your email"
               required
+              maxLength={254}
+              pattern="[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+"
+              title="Please enter a valid email address, e.g. admin@example.com"
+              autoComplete="username"
               className="w-full rounded-lg border border-gray-300 px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
 
           <div className="mb-5">
-            <label className="mb-2 block font-medium">
+            <label htmlFor="password" className="mb-2 block font-medium">
               Password
             </label>
 
             <input
+              id="password"
               type="password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               placeholder="Enter your password"
               required
+              autoComplete="current-password"
               className="w-full rounded-lg border border-gray-300 px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
 
           {error && (
-            <p className="mb-4 text-sm text-red-600">
+            <p className="mb-4 text-sm text-red-600" role="alert">
               {error}
             </p>
           )}
@@ -267,7 +280,7 @@ function App() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-lg bg-blue-600 py-2 text-white hover:bg-blue-700 disabled:opacity-50"
+            className="w-full rounded-lg bg-blue-600 py-2 text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {loading ? "Logging in..." : "Login"}
           </button>
